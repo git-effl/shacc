@@ -135,10 +135,11 @@ struct Stmt {
     // Block
     std::vector<std::unique_ptr<Stmt>> stmts;
 
-    // VarDecl
+    // VarDecl / Block
     TypeSpec var_type;
     std::string var_name;
     bool is_const = false;
+    bool is_scoped = true;
     std::unique_ptr<Expr> init_expr;
 
     // ExprStmt / Return

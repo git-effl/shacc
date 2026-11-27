@@ -1,0 +1,61 @@
+// Vita3K emulator project / shacc-compile clean-room shader suite
+// Copyright (C) 2026 Vita3K team
+//
+// Clean-room 5-tap separable bloom blur + ACES tone map + vignette fragment shader
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+struct PS_IN {
+    float2 uv : TEXCOORD0;
+};
+
+uniform sampler2D uSceneTex : TEXUNIT0;
+uniform sampler2D uBloomTex : TEXUNIT1;
+
+uniform float2 uTexelStep;
+uniform float  uBloomThreshold;
+uniform float  uBloomIntensity;
+uniform float  uVignetteStrength;
+
+static const float kBlurWeights[5] = {
+    0.227027f,
+    0.1945946f,
+    0.1216216f,
+    0.054054f,
+    0.016216f
+};
+
+float3 ACESFilm(float3 x) {
+    float a = 2.51f;
+    float b = 0.03f;
+    float c = 2.43f;
+    float d = 0.59f;
+    float e = 0.14f;
+    return saturate((x * (a * x + float3(b, b, b))) / (x * (c * x + float3(d, d, d)) + float3(e, e, e)));
+}
+
+half4 main(PS_IN inp) : COLOR {
+    float3 scene = tex2D(uSceneTex, inp.uv).rgb;
+    float3 bloom = tex2D(uBloomTex, inp.uv).rgb * kBlurWeights[0];
+
+    for (int i = 1; i < 5; ++i) {
+        float2 off = uTexelStep * (float)i;
+        float3 sPos = tex2D(uBloomTex, inp.uv + off).rgb;
+        float3 sNeg = tex2D(uBloomTex, inp.uv - off).rgb;
+        bloom += (sPos + sNeg) * kBlurWeights[i];
+    }
+
+    float luma = dot(bloom, float3(0.2126f, 0.7152f, 0.0722f));
+    float softKnee = saturate((luma - uBloomThreshold) / max(uBloomThreshold, 0.001f));
+    float3 combined = scene + bloom * (uBloomIntensity * softKnee);
+
+    float2 centered = inp.uv - float2(0.5f, 0.5f);
+    float radial = dot(centered, centered);
+    float vignette = saturate(1.0f - radial * uVignetteStrength);
+
+    float3 graded = ACESFilm(combined * vignette);
+    return (half4)float4(graded, 1.0f);
+}

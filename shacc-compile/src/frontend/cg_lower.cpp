@@ -169,8 +169,18 @@ Lowerer::VarSlot Lowerer::create_local_slot(const std::string &name, const TypeS
     }
 
     if (type.array_size > 0) {
-        TypeSpec elem = type;
-        elem.array_size = 0;
+        if (type.is_matrix()) {
+            slot.array_matrix_vregs.resize(type.array_size);
+            for (uint32_t i = 0; i < type.array_size; ++i) {
+                slot.array_matrix_vregs[i].resize(type.rows);
+                for (uint8_t r = 0; r < type.rows; ++r) {
+                    slot.array_matrix_vregs[i][r] = new_vreg();
+                }
+            }
+            slot.matrix_vregs = slot.array_matrix_vregs[0];
+            slot.vreg = slot.matrix_vregs[0];
+            return slot;
+        }
         slot.array_vregs.resize(type.array_size);
         for (uint32_t i = 0; i < type.array_size; ++i) {
             slot.array_vregs[i] = new_vreg();
@@ -310,7 +320,27 @@ Lowerer::VarSlot Lowerer::create_uniform_slot(const std::string &name, const Typ
     ir_.uniforms.push_back(uv);
     ir_.total_default_uniform_f32 += f32_per_elem * arr_count;
 
-    if (type.is_matrix()) {
+    if (type.array_size > 0 && type.is_matrix()) {
+        slot.array_matrix_vregs.resize(arr_count);
+        for (uint32_t a = 0; a < arr_count; ++a) {
+            slot.array_matrix_vregs[a].resize(type.rows);
+            for (uint8_t r = 0; r < type.rows; ++r) {
+                uint32_t vr = new_vreg();
+                slot.array_matrix_vregs[a][r] = vr;
+                IrInstr ld;
+                ld.op = IrOp::LoadUniform;
+                ld.dst = vr;
+                ld.dst_mask = static_cast<uint8_t>((1u << type.cols) - 1u);
+                ld.comp_count = type.cols;
+                ld.prec = uv.prec;
+                ld.imm_index = slot.io_index;
+                ld.imm_offset = a * f32_per_elem + static_cast<uint32_t>(r) * type.cols;
+                ir_.instrs.push_back(ld);
+            }
+        }
+        slot.matrix_vregs = slot.array_matrix_vregs[0];
+        slot.vreg = slot.matrix_vregs[0];
+    } else if (type.is_matrix()) {
         slot.matrix_vregs.resize(type.rows);
         for (uint8_t r = 0; r < type.rows; ++r) {
             uint32_t vr = new_vreg();
@@ -455,6 +485,8 @@ Lowerer::Value Lowerer::read_slot(const VarSlot &slot) {
     v.type = slot.type;
     v.prec = prec_for(slot.type);
     v.vreg = slot.vreg;
+    v.has_const_int = slot.has_const_int;
+    v.const_int_val = slot.const_int_val;
     if (slot.kind == VarSlot::Kind::Sampler) {
         v.sampler_index = static_cast<int32_t>(slot.io_index);
         v.is_cube_sampler = (slot.type.base == BaseKind::SamplerCube);
@@ -581,6 +613,48 @@ Lowerer::Value Lowerer::emit_unop(IrOp op, const Value &a) {
     return out;
 }
 
+Lowerer::Value Lowerer::swizzle_value(const Value &v, const uint8_t swiz[4], uint8_t cols) {
+    Value out;
+    out.vreg = new_vreg();
+    out.type = TypeSpec{v.type.base, 1, cols, 0, {}};
+    out.prec = v.prec;
+    IrInstr mv;
+    mv.op = IrOp::Mov;
+    mv.dst = out.vreg;
+    mv.dst_mask = static_cast<uint8_t>((1u << cols) - 1u);
+    mv.src0 = v.vreg;
+    for (int k = 0; k < 4; ++k) {
+        mv.swizzle0[k] = swiz[k];
+    }
+    mv.comp_count = cols;
+    mv.prec = v.prec;
+    ir_.instrs.push_back(mv);
+    return out;
+}
+
+Lowerer::Value Lowerer::emit_select(const Value &cond, const Value &t, const Value &f) {
+    uint8_t cols = std::max(t.type.cols, f.type.cols);
+    Value vt = splat_or_broadcast(t, cols);
+    Value vf = splat_or_broadcast(f, cols);
+    Value vc = splat_or_broadcast(cond, cols);
+
+    Value out;
+    out.vreg = new_vreg();
+    out.type = vt.type;
+    out.prec = combine_prec(vt.prec, vf.prec);
+    IrInstr sel;
+    sel.op = IrOp::Select;
+    sel.dst = out.vreg;
+    sel.dst_mask = static_cast<uint8_t>((1u << cols) - 1u);
+    sel.src0 = vc.vreg;
+    sel.src1 = vt.vreg;
+    sel.src2 = vf.vreg;
+    sel.comp_count = cols;
+    sel.prec = out.prec;
+    ir_.instrs.push_back(sel);
+    return out;
+}
+
 bool Lowerer::parse_swizzle_indices(const std::string &swiz, uint8_t max_comp, std::vector<uint8_t> &out) {
     if (swiz.empty() || swiz.size() > 4) {
         return false;
@@ -683,8 +757,28 @@ IrModule Lowerer::lower(const AstModule &ast, const std::string &entry_name, Sce
             VarSlot slot = create_local_slot(g.name, g.type);
             slot.is_const = g.is_const;
             if (g.init_expr) {
-                Value iv = lower_expr(*g.init_expr);
-                write_slot(slot, iv);
+                if (g.init_expr->kind == Expr::Kind::InitList && !slot.array_vregs.empty()) {
+                    size_t n = std::min(slot.array_vregs.size(), g.init_expr->args.size());
+                    for (size_t i = 0; i < n; ++i) {
+                        Value ev = lower_expr(*g.init_expr->args[i]);
+                        Value src = splat_or_broadcast(ev, slot.type.cols);
+                        IrInstr mv;
+                        mv.op = IrOp::Mov;
+                        mv.dst = slot.array_vregs[i];
+                        mv.dst_mask = static_cast<uint8_t>((1u << slot.type.cols) - 1u);
+                        mv.src0 = src.vreg;
+                        mv.comp_count = slot.type.cols;
+                        mv.prec = prec_for(slot.type);
+                        ir_.instrs.push_back(mv);
+                    }
+                } else {
+                    Value iv = lower_expr(*g.init_expr);
+                    if (g.is_const && iv.has_const_int) {
+                        slot.has_const_int = true;
+                        slot.const_int_val = iv.const_int_val;
+                    }
+                    write_slot(slot, iv);
+                }
             }
             bind_var(g.name, slot);
         }
@@ -786,13 +880,17 @@ IrModule Lowerer::lower(const AstModule &ast, const std::string &entry_name, Sce
 void Lowerer::lower_stmt(const Stmt &stmt) {
     switch (stmt.kind) {
     case Stmt::Kind::Block:
-        push_scope();
+        if (stmt.is_scoped) {
+            push_scope();
+        }
         for (const auto &s : stmt.stmts) {
             if (s) {
                 lower_stmt(*s);
             }
         }
-        pop_scope();
+        if (stmt.is_scoped) {
+            pop_scope();
+        }
         break;
 
     case Stmt::Kind::VarDecl: {
@@ -803,17 +901,22 @@ void Lowerer::lower_stmt(const Stmt &stmt) {
                 size_t n = std::min(slot.array_vregs.size(), stmt.init_expr->args.size());
                 for (size_t i = 0; i < n; ++i) {
                     Value ev = lower_expr(*stmt.init_expr->args[i]);
+                    Value src = splat_or_broadcast(ev, slot.type.cols);
                     IrInstr mv;
                     mv.op = IrOp::Mov;
                     mv.dst = slot.array_vregs[i];
                     mv.dst_mask = static_cast<uint8_t>((1u << slot.type.cols) - 1u);
-                    mv.src0 = ev.vreg;
+                    mv.src0 = src.vreg;
                     mv.comp_count = slot.type.cols;
                     mv.prec = prec_for(slot.type);
                     ir_.instrs.push_back(mv);
                 }
             } else {
                 Value val = lower_expr(*stmt.init_expr);
+                if (stmt.is_const && val.has_const_int) {
+                    slot.has_const_int = true;
+                    slot.const_int_val = val.const_int_val;
+                }
                 write_slot(slot, val);
             }
         }
@@ -982,9 +1085,20 @@ void Lowerer::lower_stmt(const Stmt &stmt) {
     }
 
     case Stmt::Kind::For: {
+        if (try_unroll_for(stmt)) {
+            break;
+        }
         push_scope();
         if (stmt.for_init) {
-            lower_stmt(*stmt.for_init);
+            if (stmt.for_init->kind == Stmt::Kind::Block) {
+                for (const auto &s : stmt.for_init->stmts) {
+                    if (s) {
+                        lower_stmt(*s);
+                    }
+                }
+            } else {
+                lower_stmt(*stmt.for_init);
+            }
         }
         uint32_t head = new_label();
         uint32_t step = new_label();
@@ -1035,6 +1149,162 @@ void Lowerer::lower_stmt(const Stmt &stmt) {
         break;
     }
     }
+}
+
+bool Lowerer::try_eval_const_int(const Expr &expr, int64_t &out) {
+    switch (expr.kind) {
+    case Expr::Kind::IntLit:
+        out = expr.int_val;
+        return true;
+    case Expr::Kind::Ident: {
+        VarSlot *s = lookup_var(expr.name);
+        if (s && s->has_const_int) {
+            out = s->const_int_val;
+            return true;
+        }
+        return false;
+    }
+    case Expr::Kind::Cast:
+        return expr.lhs ? try_eval_const_int(*expr.lhs, out) : false;
+    case Expr::Kind::Unary: {
+        int64_t v = 0;
+        if (!expr.lhs || !try_eval_const_int(*expr.lhs, v)) return false;
+        if (expr.op == "-") { out = -v; return true; }
+        if (expr.op == "+") { out = v; return true; }
+        if (expr.op == "!") { out = (v == 0) ? 1 : 0; return true; }
+        return false;
+    }
+    case Expr::Kind::Binary: {
+        int64_t a = 0, b = 0;
+        if (!expr.lhs || !expr.rhs) return false;
+        if (!try_eval_const_int(*expr.lhs, a) || !try_eval_const_int(*expr.rhs, b)) return false;
+        if (expr.op == "+") { out = a + b; return true; }
+        if (expr.op == "-") { out = a - b; return true; }
+        if (expr.op == "*") { out = a * b; return true; }
+        if (expr.op == "/" && b != 0) { out = a / b; return true; }
+        if (expr.op == "%" && b != 0) { out = a % b; return true; }
+        if (expr.op == "<") { out = a < b ? 1 : 0; return true; }
+        if (expr.op == "<=") { out = a <= b ? 1 : 0; return true; }
+        if (expr.op == ">") { out = a > b ? 1 : 0; return true; }
+        if (expr.op == ">=") { out = a >= b ? 1 : 0; return true; }
+        if (expr.op == "==") { out = a == b ? 1 : 0; return true; }
+        if (expr.op == "!=") { out = a != b ? 1 : 0; return true; }
+        return false;
+    }
+    default:
+        return false;
+    }
+}
+
+bool Lowerer::contains_break_or_continue(const Stmt &stmt) const {
+    switch (stmt.kind) {
+    case Stmt::Kind::Break:
+    case Stmt::Kind::Continue:
+        return true;
+    case Stmt::Kind::Block:
+        for (const auto &s : stmt.stmts) {
+            if (s && contains_break_or_continue(*s)) return true;
+        }
+        return false;
+    case Stmt::Kind::If:
+        return (stmt.then_branch && contains_break_or_continue(*stmt.then_branch)) ||
+               (stmt.else_branch && contains_break_or_continue(*stmt.else_branch));
+    default:
+        return false;
+    }
+}
+
+bool Lowerer::try_unroll_for(const Stmt &stmt) {
+    if (!stmt.for_init || !stmt.cond || !stmt.for_step || !stmt.then_branch) {
+        return false;
+    }
+    if (contains_break_or_continue(*stmt.then_branch)) {
+        return false;
+    }
+
+    // Match: int i = <const_start>
+    if (stmt.for_init->kind != Stmt::Kind::VarDecl || !stmt.for_init->init_expr) {
+        return false;
+    }
+    int64_t start_val = 0;
+    if (!try_eval_const_int(*stmt.for_init->init_expr, start_val)) {
+        return false;
+    }
+    const std::string &loop_var = stmt.for_init->var_name;
+
+    // Match: i < N, i <= N, i > N, i >= N
+    if (stmt.cond->kind != Expr::Kind::Binary || !stmt.cond->lhs || !stmt.cond->rhs) {
+        return false;
+    }
+    if (stmt.cond->lhs->kind != Expr::Kind::Ident || stmt.cond->lhs->name != loop_var) {
+        return false;
+    }
+    int64_t bound_val = 0;
+    if (!try_eval_const_int(*stmt.cond->rhs, bound_val)) {
+        return false;
+    }
+    const std::string &cmp_op = stmt.cond->op;
+
+    // Match: ++i, i++, --i, i--, i += k, i -= k
+    int64_t step_val = 0;
+    const Expr &step = *stmt.for_step;
+    if (step.kind == Expr::Kind::PostIncDec && step.lhs &&
+        step.lhs->kind == Expr::Kind::Ident && step.lhs->name == loop_var) {
+        step_val = step.is_inc ? 1 : -1;
+    } else if (step.kind == Expr::Kind::Unary && step.lhs &&
+               step.lhs->kind == Expr::Kind::Ident && step.lhs->name == loop_var &&
+               (step.op == "++" || step.op == "--")) {
+        step_val = (step.op == "++") ? 1 : -1;
+    } else if (step.kind == Expr::Kind::Assign && step.lhs && step.rhs &&
+               step.lhs->kind == Expr::Kind::Ident && step.lhs->name == loop_var &&
+               (step.op == "+=" || step.op == "-=")) {
+        int64_t d = 0;
+        if (!try_eval_const_int(*step.rhs, d)) return false;
+        step_val = (step.op == "+=") ? d : -d;
+    } else {
+        return false;
+    }
+
+    if (step_val == 0) {
+        return false;
+    }
+
+    auto cond_holds = [&](int64_t cur) -> bool {
+        if (cmp_op == "<") return cur < bound_val;
+        if (cmp_op == "<=") return cur <= bound_val;
+        if (cmp_op == ">") return cur > bound_val;
+        if (cmp_op == ">=") return cur >= bound_val;
+        if (cmp_op == "!=") return cur != bound_val;
+        return false;
+    };
+
+    // Verify bounded iteration count <= 32
+    int count = 0;
+    for (int64_t v = start_val; cond_holds(v); v += step_val) {
+        if (++count > 32) {
+            return false;
+        }
+    }
+
+    push_scope();
+    VarSlot loop_slot = create_local_slot(loop_var, stmt.for_init->var_type);
+    loop_slot.has_const_int = true;
+    loop_slot.const_int_val = start_val;
+    write_slot(loop_slot, emit_const(static_cast<float>(start_val), 0, 0, 0, 1, Precision::Float32));
+    bind_var(loop_var, loop_slot);
+
+    for (int64_t v = start_val; cond_holds(v); v += step_val) {
+        VarSlot *cur_slot = lookup_var(loop_var);
+        if (cur_slot) {
+            cur_slot->has_const_int = true;
+            cur_slot->const_int_val = v;
+            write_slot(*cur_slot, emit_const(static_cast<float>(v), 0, 0, 0, 1, Precision::Float32));
+        }
+        lower_stmt(*stmt.then_branch);
+    }
+
+    pop_scope();
+    return true;
 }
 
 Lowerer::Value Lowerer::lower_lvalue_read(const Expr &expr, std::string *out_name) {
@@ -1089,24 +1359,75 @@ Lowerer::Value Lowerer::lower_lvalue_read(const Expr &expr, std::string *out_nam
 
     if (expr.kind == Expr::Kind::Index && expr.lhs && expr.rhs) {
         int64_t const_idx = 0;
-        if (expr.rhs->kind == Expr::Kind::IntLit) {
-            const_idx = expr.rhs->int_val;
-        } else {
-            (void)lower_expr(*expr.rhs);
+        bool is_const_idx = try_eval_const_int(*expr.rhs, const_idx);
+        Value dyn_idx;
+        if (!is_const_idx) {
+            dyn_idx = lower_expr(*expr.rhs);
         }
+
         if (expr.lhs->kind == Expr::Kind::Ident) {
             VarSlot *base = lookup_var(expr.lhs->name);
             if (base) {
+                if (!base->array_matrix_vregs.empty()) {
+                    if (is_const_idx) {
+                        size_t idx = (const_idx >= 0 && static_cast<size_t>(const_idx) < base->array_matrix_vregs.size())
+                                         ? static_cast<size_t>(const_idx)
+                                         : 0;
+                        Value v;
+                        v.type = base->type;
+                        v.type.array_size = 0;
+                        v.prec = prec_for(v.type);
+                        v.matrix_rows = base->array_matrix_vregs[idx];
+                        v.vreg = v.matrix_rows.empty() ? 0 : v.matrix_rows[0];
+                        return v;
+                    }
+                    // Dynamic matrix array lookup via Select chain across rows
+                    Value acc;
+                    acc.type = base->type;
+                    acc.type.array_size = 0;
+                    acc.prec = prec_for(acc.type);
+                    acc.matrix_rows = base->array_matrix_vregs[0];
+                    for (size_t k = 1; k < base->array_matrix_vregs.size(); ++k) {
+                        Value k_const = emit_const(static_cast<float>(k), 0, 0, 0, 1, Precision::Float32);
+                        Value eq = emit_binop(IrOp::CmpEq, dyn_idx, k_const, expr.loc);
+                        for (size_t r = 0; r < acc.matrix_rows.size(); ++r) {
+                            Value cur_row;
+                            cur_row.vreg = acc.matrix_rows[r];
+                            cur_row.type = TypeSpec{acc.type.base, 1, acc.type.cols, 0, {}};
+                            cur_row.prec = acc.prec;
+                            Value cand_row = cur_row;
+                            cand_row.vreg = base->array_matrix_vregs[k][r];
+                            acc.matrix_rows[r] = emit_select(eq, cand_row, cur_row).vreg;
+                        }
+                    }
+                    acc.vreg = acc.matrix_rows.empty() ? 0 : acc.matrix_rows[0];
+                    return acc;
+                }
                 if (!base->array_vregs.empty()) {
-                    size_t idx = (const_idx >= 0 && static_cast<size_t>(const_idx) < base->array_vregs.size())
-                                     ? static_cast<size_t>(const_idx)
-                                     : 0;
-                    Value v;
-                    v.vreg = base->array_vregs[idx];
-                    v.type = base->type;
-                    v.type.array_size = 0;
-                    v.prec = prec_for(v.type);
-                    return v;
+                    if (is_const_idx) {
+                        size_t idx = (const_idx >= 0 && static_cast<size_t>(const_idx) < base->array_vregs.size())
+                                         ? static_cast<size_t>(const_idx)
+                                         : 0;
+                        Value v;
+                        v.vreg = base->array_vregs[idx];
+                        v.type = base->type;
+                        v.type.array_size = 0;
+                        v.prec = prec_for(v.type);
+                        return v;
+                    }
+                    Value acc;
+                    acc.vreg = base->array_vregs[0];
+                    acc.type = base->type;
+                    acc.type.array_size = 0;
+                    acc.prec = prec_for(acc.type);
+                    for (size_t k = 1; k < base->array_vregs.size(); ++k) {
+                        Value k_const = emit_const(static_cast<float>(k), 0, 0, 0, 1, Precision::Float32);
+                        Value eq = emit_binop(IrOp::CmpEq, dyn_idx, k_const, expr.loc);
+                        Value cand = acc;
+                        cand.vreg = base->array_vregs[k];
+                        acc = emit_select(eq, cand, acc);
+                    }
+                    return acc;
                 }
                 if (base->type.is_matrix() && !base->matrix_vregs.empty()) {
                     size_t idx = (const_idx >= 0 && static_cast<size_t>(const_idx) < base->matrix_vregs.size())
@@ -1263,6 +1584,42 @@ void Lowerer::assign_to_lvalue(const Expr &lval, const std::string &op, const Va
 }
 
 Lowerer::Value Lowerer::lower_mul(const Value &lhs, const Value &rhs, const SourceLoc &loc) {
+    // Matrix * Matrix (row-major M[r] dot col[c])
+    if (lhs.type.is_matrix() && rhs.type.is_matrix()) {
+        uint8_t rows = lhs.type.rows;
+        uint8_t cols = rhs.type.cols;
+        uint8_t inner = std::min<uint8_t>(lhs.type.cols, rhs.type.rows);
+        Value out;
+        out.type = TypeSpec{lhs.type.base, rows, cols, 0, {}};
+        out.prec = combine_prec(lhs.prec, rhs.prec);
+        out.matrix_rows.resize(rows);
+        for (uint8_t r = 0; r < rows && r < lhs.matrix_rows.size(); ++r) {
+            Value row_acc = emit_const(0, 0, 0, 0, cols, out.prec);
+            for (uint8_t k = 0; k < inner && k < rhs.matrix_rows.size(); ++k) {
+                uint8_t swiz[4] = {k, k, k, k};
+                Value lhs_rk = swizzle_value(
+                    Value{lhs.matrix_rows[r], TypeSpec{lhs.type.base, 1, lhs.type.cols, 0, {}}, lhs.prec, false, {}, false, 0, {}, -1, false},
+                    swiz, cols);
+                Value rhs_row{rhs.matrix_rows[k], TypeSpec{rhs.type.base, 1, cols, 0, {}}, rhs.prec, false, {}, false, 0, {}, -1, false};
+                uint32_t next_row = new_vreg();
+                IrInstr mad;
+                mad.op = IrOp::Mad;
+                mad.dst = next_row;
+                mad.dst_mask = static_cast<uint8_t>((1u << cols) - 1u);
+                mad.src0 = lhs_rk.vreg;
+                mad.src1 = rhs_row.vreg;
+                mad.src2 = row_acc.vreg;
+                mad.comp_count = cols;
+                mad.prec = out.prec;
+                ir_.instrs.push_back(mad);
+                row_acc.vreg = next_row;
+            }
+            out.matrix_rows[r] = row_acc.vreg;
+        }
+        out.vreg = out.matrix_rows.empty() ? 0 : out.matrix_rows[0];
+        return out;
+    }
+
     // Matrix * Vector
     if (lhs.type.is_matrix() && !rhs.type.is_matrix()) {
         uint8_t rows = lhs.type.rows;
@@ -1325,12 +1682,20 @@ Lowerer::Value Lowerer::lower_mul(const Value &lhs, const Value &rhs, const Sour
 
 Lowerer::Value Lowerer::lower_expr(const Expr &expr) {
     switch (expr.kind) {
-    case Expr::Kind::IntLit:
-        return emit_const(static_cast<float>(expr.int_val), 0, 0, 0, 1, Precision::Float32);
+    case Expr::Kind::IntLit: {
+        Value v = emit_const(static_cast<float>(expr.int_val), 0, 0, 0, 1, Precision::Float32);
+        v.has_const_int = true;
+        v.const_int_val = expr.int_val;
+        return v;
+    }
     case Expr::Kind::FloatLit:
         return emit_const(static_cast<float>(expr.float_val), 0, 0, 0, 1, Precision::Float32);
-    case Expr::Kind::BoolLit:
-        return emit_const(expr.bool_val ? 1.0f : 0.0f, 0, 0, 0, 1, Precision::Float32);
+    case Expr::Kind::BoolLit: {
+        Value v = emit_const(expr.bool_val ? 1.0f : 0.0f, 0, 0, 0, 1, Precision::Float32);
+        v.has_const_int = true;
+        v.const_int_val = expr.bool_val ? 1 : 0;
+        return v;
+    }
     case Expr::Kind::Ident:
     case Expr::Kind::Member:
     case Expr::Kind::Index:
@@ -1387,14 +1752,29 @@ Lowerer::Value Lowerer::lower_expr(const Expr &expr) {
         if (expr.op == "-") return emit_binop(IrOp::Sub, a, b, expr.loc);
         if (expr.op == "*") return emit_binop(IrOp::Mul, a, b, expr.loc);
         if (expr.op == "/") return emit_binop(IrOp::Div, a, b, expr.loc);
+        if (expr.op == "%") return emit_binop(IrOp::Mod, a, b, expr.loc);
         if (expr.op == "<") return emit_binop(IrOp::CmpLt, a, b, expr.loc);
         if (expr.op == "<=") return emit_binop(IrOp::CmpLe, a, b, expr.loc);
         if (expr.op == ">") return emit_binop(IrOp::CmpGt, a, b, expr.loc);
         if (expr.op == ">=") return emit_binop(IrOp::CmpGe, a, b, expr.loc);
         if (expr.op == "==") return emit_binop(IrOp::CmpEq, a, b, expr.loc);
         if (expr.op == "!=") return emit_binop(IrOp::CmpNe, a, b, expr.loc);
-        if (expr.op == "&&" || expr.op == "&") return emit_binop(IrOp::BitAnd, a, b, expr.loc);
-        if (expr.op == "||" || expr.op == "|") return emit_binop(IrOp::BitOr, a, b, expr.loc);
+        if (expr.op == "&&") {
+            Value za = emit_const(0, 0, 0, 0, a.type.cols, a.prec);
+            Value zb = emit_const(0, 0, 0, 0, b.type.cols, b.prec);
+            Value ba = emit_binop(IrOp::CmpNe, a, za, expr.loc);
+            Value bb = emit_binop(IrOp::CmpNe, b, zb, expr.loc);
+            return emit_binop(IrOp::Min, ba, bb, expr.loc);
+        }
+        if (expr.op == "||") {
+            Value za = emit_const(0, 0, 0, 0, a.type.cols, a.prec);
+            Value zb = emit_const(0, 0, 0, 0, b.type.cols, b.prec);
+            Value ba = emit_binop(IrOp::CmpNe, a, za, expr.loc);
+            Value bb = emit_binop(IrOp::CmpNe, b, zb, expr.loc);
+            return emit_binop(IrOp::Max, ba, bb, expr.loc);
+        }
+        if (expr.op == "&") return emit_binop(IrOp::BitAnd, a, b, expr.loc);
+        if (expr.op == "|") return emit_binop(IrOp::BitOr, a, b, expr.loc);
         if (expr.op == "^") return emit_binop(IrOp::BitXor, a, b, expr.loc);
         if (expr.op == ",") return b;
         return a;
@@ -1404,33 +1784,21 @@ Lowerer::Value Lowerer::lower_expr(const Expr &expr) {
         Value c = expr.cond ? lower_expr(*expr.cond) : emit_const(1, 1, 1, 1, 1);
         Value t = expr.lhs ? lower_expr(*expr.lhs) : emit_const(0, 0, 0, 0, 1);
         Value f = expr.rhs ? lower_expr(*expr.rhs) : emit_const(0, 0, 0, 0, 1);
-        uint8_t cols = std::max(t.type.cols, f.type.cols);
-        Value vt = splat_or_broadcast(t, cols);
-        Value vf = splat_or_broadcast(f, cols);
-        Value vc = splat_or_broadcast(c, cols);
-
-        Value out;
-        out.vreg = new_vreg();
-        out.type = vt.type;
-        out.prec = combine_prec(vt.prec, vf.prec);
-        IrInstr sel;
-        sel.op = IrOp::Select;
-        sel.dst = out.vreg;
-        sel.dst_mask = static_cast<uint8_t>((1u << cols) - 1u);
-        sel.src0 = vc.vreg;
-        sel.src1 = vt.vreg;
-        sel.src2 = vf.vreg;
-        sel.comp_count = cols;
-        sel.prec = out.prec;
-        ir_.instrs.push_back(sel);
-        return out;
+        return emit_select(c, t, f);
     }
 
     case Expr::Kind::Cast: {
         Value v = expr.lhs ? lower_expr(*expr.lhs) : emit_const(0, 0, 0, 0, 1);
+        if (expr.cast_type.is_matrix()) {
+            return lower_constructor(expr.cast_type, {v}, expr.loc);
+        }
         v.prec = prec_for(expr.cast_type);
         if (expr.cast_type.cols > 1 && v.type.cols == 1) {
             return splat_or_broadcast(v, expr.cast_type.cols);
+        }
+        if (expr.cast_type.cols >= 1 && expr.cast_type.cols < v.type.cols) {
+            uint8_t swiz[4] = {0, 1, 2, 3};
+            return swizzle_value(v, swiz, expr.cast_type.cols);
         }
         return v;
     }
@@ -1448,6 +1816,77 @@ Lowerer::Value Lowerer::lower_expr(const Expr &expr) {
 }
 
 Lowerer::Value Lowerer::lower_constructor(const TypeSpec &ty, const std::vector<Value> &args, const SourceLoc &loc) {
+    if (ty.is_matrix()) {
+        Value out;
+        out.type = ty;
+        out.prec = prec_for(ty);
+        out.matrix_rows.resize(ty.rows);
+        for (uint8_t r = 0; r < ty.rows; ++r) {
+            out.matrix_rows[r] = new_vreg();
+        }
+        // Matrix-from-matrix narrowing/widening (e.g. float3x3(float4x4))
+        if (args.size() == 1 && args[0].type.is_matrix() && !args[0].matrix_rows.empty()) {
+            for (uint8_t r = 0; r < ty.rows; ++r) {
+                if (r < args[0].matrix_rows.size()) {
+                    IrInstr mv;
+                    mv.op = IrOp::Mov;
+                    mv.dst = out.matrix_rows[r];
+                    mv.dst_mask = static_cast<uint8_t>((1u << ty.cols) - 1u);
+                    mv.src0 = args[0].matrix_rows[r];
+                    mv.comp_count = ty.cols;
+                    mv.prec = out.prec;
+                    ir_.instrs.push_back(mv);
+                } else {
+                    Value row_id = emit_const(r == 0 ? 1.0f : 0.0f, r == 1 ? 1.0f : 0.0f,
+                                              r == 2 ? 1.0f : 0.0f, r == 3 ? 1.0f : 0.0f, ty.cols, out.prec);
+                    out.matrix_rows[r] = row_id.vreg;
+                }
+            }
+            out.vreg = out.matrix_rows[0];
+            return out;
+        }
+        // Row-vector arguments e.g. float3x3(T, B, N)
+        if (args.size() == ty.rows && args[0].type.cols >= ty.cols) {
+            for (uint8_t r = 0; r < ty.rows; ++r) {
+                Value row = splat_or_broadcast(args[r], ty.cols);
+                IrInstr mv;
+                mv.op = IrOp::Mov;
+                mv.dst = out.matrix_rows[r];
+                mv.dst_mask = static_cast<uint8_t>((1u << ty.cols) - 1u);
+                mv.src0 = row.vreg;
+                mv.comp_count = ty.cols;
+                mv.prec = out.prec;
+                ir_.instrs.push_back(mv);
+            }
+            out.vreg = out.matrix_rows[0];
+            return out;
+        }
+        // Scalar/flat stream of matrix elements
+        uint8_t cur_r = 0;
+        uint8_t cur_c = 0;
+        for (const auto &a : args) {
+            for (uint8_t c = 0; c < a.type.cols && cur_r < ty.rows; ++c) {
+                IrInstr mv;
+                mv.op = IrOp::Mov;
+                mv.dst = out.matrix_rows[cur_r];
+                mv.dst_mask = static_cast<uint8_t>(1u << cur_c);
+                mv.src0 = a.vreg;
+                for (int k = 0; k < 4; ++k) {
+                    mv.swizzle0[k] = c;
+                }
+                mv.comp_count = ty.cols;
+                mv.prec = out.prec;
+                ir_.instrs.push_back(mv);
+                if (++cur_c >= ty.cols) {
+                    cur_c = 0;
+                    ++cur_r;
+                }
+            }
+        }
+        out.vreg = out.matrix_rows[0];
+        return out;
+    }
+
     if (args.empty()) {
         return emit_const(0, 0, 0, 0, ty.cols, prec_for(ty));
     }
@@ -1487,6 +1926,16 @@ Lowerer::Value Lowerer::lower_constructor(const TypeSpec &ty, const std::vector<
 }
 
 Lowerer::Value Lowerer::lower_call(const Expr &call) {
+    // Handle intrinsic with out-parameters before argument evaluation writeback
+    if (to_lower_str(call.name) == "sincos" && call.args.size() >= 3) {
+        Value angle = lower_expr(*call.args[0]);
+        Value s = emit_unop(IrOp::Sin, angle);
+        Value c = emit_unop(IrOp::Cos, angle);
+        assign_to_lvalue(*call.args[1], "=", s, call.loc);
+        assign_to_lvalue(*call.args[2], "=", c, call.loc);
+        return emit_const(0, 0, 0, 0, 1);
+    }
+
     std::vector<Value> args;
     args.reserve(call.args.size());
     for (const auto &a : call.args) {
@@ -1504,7 +1953,9 @@ Lowerer::Value Lowerer::lower_call(const Expr &call) {
             push_scope();
             for (size_t i = 0; i < fn->params.size() && i < args.size(); ++i) {
                 VarSlot ps = create_local_slot(fn->params[i].name, fn->params[i].type);
-                write_slot(ps, args[i]);
+                if (fn->params[i].direction != SCE_SHACCCG_PARAMETER_DIRECTION_OUT) {
+                    write_slot(ps, args[i]);
+                }
                 bind_var(fn->params[i].name, std::move(ps));
             }
             VarSlot saved_ret = return_slot_;
@@ -1517,6 +1968,16 @@ Lowerer::Value Lowerer::lower_call(const Expr &call) {
             }
             if (fn->body) {
                 lower_stmt(*fn->body);
+            }
+            // Write back out / inout parameters to caller lvalues
+            for (size_t i = 0; i < fn->params.size() && i < call.args.size(); ++i) {
+                if (fn->params[i].direction == SCE_SHACCCG_PARAMETER_DIRECTION_OUT ||
+                    fn->params[i].direction == SCE_SHACCCG_PARAMETER_DIRECTION_INOUT) {
+                    VarSlot *ps = lookup_var(fn->params[i].name);
+                    if (ps) {
+                        assign_to_lvalue(*call.args[i], "=", read_slot(*ps), call.loc);
+                    }
+                }
             }
             Value ret_val = has_return_slot_ ? read_slot(return_slot_) : emit_const(0, 0, 0, 0, 1);
             return_slot_ = saved_ret;
@@ -1535,6 +1996,52 @@ Lowerer::Value Lowerer::lower_builtin_call(const std::string &name, const std::v
 
     if (lname == "mul" && args.size() >= 2) {
         return lower_mul(args[0], args[1], loc);
+    }
+    if (lname == "transpose" && !args.empty() && args[0].type.is_matrix()) {
+        const Value &m = args[0];
+        Value out;
+        out.type = TypeSpec{m.type.base, m.type.cols, m.type.rows, 0, {}};
+        out.prec = m.prec;
+        out.matrix_rows.resize(out.type.rows);
+        for (uint8_t r = 0; r < out.type.rows; ++r) {
+            out.matrix_rows[r] = new_vreg();
+            for (uint8_t c = 0; c < out.type.cols && c < m.matrix_rows.size(); ++c) {
+                IrInstr mv;
+                mv.op = IrOp::Mov;
+                mv.dst = out.matrix_rows[r];
+                mv.dst_mask = static_cast<uint8_t>(1u << c);
+                mv.src0 = m.matrix_rows[c];
+                for (int k = 0; k < 4; ++k) {
+                    mv.swizzle0[k] = r;
+                }
+                mv.comp_count = out.type.cols;
+                mv.prec = out.prec;
+                ir_.instrs.push_back(mv);
+            }
+        }
+        out.vreg = out.matrix_rows.empty() ? 0 : out.matrix_rows[0];
+        return out;
+    }
+    if ((lname == "mad" || lname == "fma") && args.size() >= 3) {
+        uint8_t cols = std::max({args[0].type.cols, args[1].type.cols, args[2].type.cols});
+        Value va = splat_or_broadcast(args[0], cols);
+        Value vb = splat_or_broadcast(args[1], cols);
+        Value vc = splat_or_broadcast(args[2], cols);
+        Value out;
+        out.vreg = new_vreg();
+        out.type = va.type;
+        out.prec = combine_prec(combine_prec(va.prec, vb.prec), vc.prec);
+        IrInstr ins;
+        ins.op = IrOp::Mad;
+        ins.dst = out.vreg;
+        ins.dst_mask = static_cast<uint8_t>((1u << cols) - 1u);
+        ins.src0 = va.vreg;
+        ins.src1 = vb.vreg;
+        ins.src2 = vc.vreg;
+        ins.comp_count = cols;
+        ins.prec = out.prec;
+        ir_.instrs.push_back(ins);
+        return out;
     }
     if (lname == "dot" && args.size() >= 2) {
         uint8_t cols = std::max(args[0].type.cols, args[1].type.cols);
@@ -1559,35 +2066,19 @@ Lowerer::Value Lowerer::lower_builtin_call(const std::string &name, const std::v
         // (a.yzx * b.zxy) - (a.zxy * b.yzx)
         Value a = splat_or_broadcast(args[0], 3);
         Value b = splat_or_broadcast(args[1], 3);
-        uint32_t a_yzx = new_vreg();
-        uint32_t b_zxy = new_vreg();
-        uint32_t a_zxy = new_vreg();
-        uint32_t b_yzx = new_vreg();
-        auto swiz3 = [&](uint32_t dst, uint32_t src, uint8_t s0, uint8_t s1, uint8_t s2) {
-            IrInstr mv;
-            mv.op = IrOp::Mov;
-            mv.dst = dst;
-            mv.dst_mask = 0x7;
-            mv.src0 = src;
-            mv.swizzle0[0] = s0; mv.swizzle0[1] = s1; mv.swizzle0[2] = s2; mv.swizzle0[3] = 3;
-            mv.comp_count = 3;
-            mv.prec = a.prec;
-            ir_.instrs.push_back(mv);
-        };
-        swiz3(a_yzx, a.vreg, 1, 2, 0);
-        swiz3(b_zxy, b.vreg, 2, 0, 1);
-        swiz3(a_zxy, a.vreg, 2, 0, 1);
-        swiz3(b_yzx, b.vreg, 1, 2, 0);
-
-        Value t0 = a; t0.vreg = a_yzx; t0.type.cols = 3;
-        Value t1 = b; t1.vreg = b_zxy; t1.type.cols = 3;
-        Value t2 = a; t2.vreg = a_zxy; t2.type.cols = 3;
-        Value t3 = b; t3.vreg = b_yzx; t3.type.cols = 3;
-        return emit_binop(IrOp::Sub, emit_binop(IrOp::Mul, t0, t1, loc), emit_binop(IrOp::Mul, t2, t3, loc), loc);
+        const uint8_t yzx[4] = {1, 2, 0, 3};
+        const uint8_t zxy[4] = {2, 0, 1, 3};
+        Value a_yzx = swizzle_value(a, yzx, 3);
+        Value b_zxy = swizzle_value(b, zxy, 3);
+        Value a_zxy = swizzle_value(a, zxy, 3);
+        Value b_yzx = swizzle_value(b, yzx, 3);
+        return emit_binop(IrOp::Sub, emit_binop(IrOp::Mul, a_yzx, b_zxy, loc),
+                          emit_binop(IrOp::Mul, a_zxy, b_yzx, loc), loc);
     }
     if (lname == "normalize" && !args.empty()) {
         Value d = lower_builtin_call("dot", {args[0], args[0]}, loc);
-        Value inv_len = emit_unop(IrOp::Rsq, d);
+        Value eps = emit_const(1e-8f, 1e-8f, 1e-8f, 1e-8f, 1, d.prec);
+        Value inv_len = emit_unop(IrOp::Rsq, emit_binop(IrOp::Max, d, eps, loc));
         return emit_binop(IrOp::Mul, args[0], inv_len, loc);
     }
     if (lname == "length" && !args.empty()) {
@@ -1603,6 +2094,43 @@ Lowerer::Value Lowerer::lower_builtin_call(const std::string &name, const std::v
         Value two = emit_const(2.0f, 2.0f, 2.0f, 2.0f, 1);
         Value k = emit_binop(IrOp::Mul, two, d, loc);
         return emit_binop(IrOp::Sub, args[0], emit_binop(IrOp::Mul, k, args[1], loc), loc);
+    }
+    if (lname == "refract" && args.size() >= 3) {
+        // Mesa 3D / GLSL clean-room Snell refraction:
+        // ndoti = dot(N, I); k = 1 - eta*eta*(1 - ndoti*ndoti); k < 0 ? 0 : eta*I - (eta*ndoti + sqrt(max(k,0)))*N
+        Value ndoti = lower_builtin_call("dot", {args[1], args[0]}, loc);
+        Value eta = args[2];
+        Value one = emit_const(1.0f, 1.0f, 1.0f, 1.0f, 1);
+        Value zero = emit_const(0.0f, 0.0f, 0.0f, 0.0f, 1);
+        Value eta2 = emit_binop(IrOp::Mul, eta, eta, loc);
+        Value ndoti2 = emit_binop(IrOp::Mul, ndoti, ndoti, loc);
+        Value k = emit_binop(IrOp::Sub, one, emit_binop(IrOp::Mul, eta2, emit_binop(IrOp::Sub, one, ndoti2, loc), loc), loc);
+        Value k_clamped = emit_binop(IrOp::Max, k, zero, loc);
+        Value sqrt_k = emit_unop(IrOp::Sqrt, k_clamped);
+        Value eta_ndoti = emit_binop(IrOp::Mul, eta, ndoti, loc);
+        Value term = emit_binop(IrOp::Add, eta_ndoti, sqrt_k, loc);
+        Value refr = emit_binop(IrOp::Sub, emit_binop(IrOp::Mul, eta, args[0], loc),
+                                emit_binop(IrOp::Mul, term, args[1], loc), loc);
+        Value valid = emit_binop(IrOp::CmpGe, k, zero, loc);
+        Value zvec = emit_const(0.0f, 0.0f, 0.0f, 0.0f, refr.type.cols, refr.prec);
+        return emit_select(valid, refr, zvec);
+    }
+    if (lname == "faceforward" && args.size() >= 3) {
+        Value d = lower_builtin_call("dot", {args[2], args[1]}, loc);
+        Value zero = emit_const(0.0f, 0.0f, 0.0f, 0.0f, 1);
+        Value cond = emit_binop(IrOp::CmpLt, d, zero, loc);
+        return emit_select(cond, args[0], emit_unop(IrOp::Neg, args[0]));
+    }
+    if (lname == "lit" && args.size() >= 3) {
+        Value zero = emit_const(0.0f, 0.0f, 0.0f, 0.0f, 1);
+        Value one = emit_const(1.0f, 1.0f, 1.0f, 1.0f, 1);
+        Value diff = emit_binop(IrOp::Max, args[0], zero, loc);
+        Value spec_cond = emit_binop(IrOp::Min,
+                                     emit_binop(IrOp::CmpGt, args[0], zero, loc),
+                                     emit_binop(IrOp::CmpGt, args[1], zero, loc), loc);
+        Value spec_pow = lower_builtin_call("pow", {emit_binop(IrOp::Max, args[1], zero, loc), args[2]}, loc);
+        Value spec = emit_select(spec_cond, spec_pow, zero);
+        return lower_constructor(TypeSpec{BaseKind::Float, 1, 4, 0, {}}, {one, diff, spec, one}, loc);
     }
     if ((lname == "lerp" || lname == "mix") && args.size() >= 3) {
         // a + t * (b - a)
@@ -1622,17 +2150,133 @@ Lowerer::Value Lowerer::lower_builtin_call(const std::string &name, const std::v
     if (lname == "abs" && !args.empty()) return emit_unop(IrOp::Abs, args[0]);
     if (lname == "floor" && !args.empty()) return emit_unop(IrOp::Floor, args[0]);
     if ((lname == "frac" || lname == "fract") && !args.empty()) return emit_unop(IrOp::Frac, args[0]);
+    if (lname == "trunc" && !args.empty()) return emit_unop(IrOp::Trunc, args[0]);
+    if (lname == "round" && !args.empty()) return emit_unop(IrOp::Round, args[0]);
+    if (lname == "sign" && !args.empty()) return emit_unop(IrOp::Sign, args[0]);
     if (lname == "ceil" && !args.empty()) {
         return emit_unop(IrOp::Neg, emit_unop(IrOp::Floor, emit_unop(IrOp::Neg, args[0])));
     }
+    if ((lname == "fmod" || lname == "mod") && args.size() >= 2) {
+        if (lname == "mod") {
+            // GLSL mod(x, y) = x - y * floor(x / y)
+            Value q = emit_unop(IrOp::Floor, emit_binop(IrOp::Div, args[0], args[1], loc));
+            return emit_binop(IrOp::Sub, args[0], emit_binop(IrOp::Mul, args[1], q, loc), loc);
+        }
+        return emit_binop(IrOp::Mod, args[0], args[1], loc);
+    }
     if (lname == "sqrt" && !args.empty()) return emit_unop(IrOp::Sqrt, args[0]);
     if ((lname == "rsqrt" || lname == "inversesqrt") && !args.empty()) return emit_unop(IrOp::Rsq, args[0]);
+    if (lname == "rcp" && !args.empty()) return emit_unop(IrOp::Rcp, args[0]);
     if (lname == "sin" && !args.empty()) return emit_unop(IrOp::Sin, args[0]);
     if (lname == "cos" && !args.empty()) return emit_unop(IrOp::Cos, args[0]);
+    if (lname == "tan" && !args.empty()) {
+        return emit_binop(IrOp::Div, emit_unop(IrOp::Sin, args[0]), emit_unop(IrOp::Cos, args[0]), loc);
+    }
     if (lname == "exp2" && !args.empty()) return emit_unop(IrOp::Exp2, args[0]);
     if (lname == "log2" && !args.empty()) return emit_unop(IrOp::Log2, args[0]);
+    if (lname == "exp" && !args.empty()) {
+        Value log2e = emit_const(1.44269504089f, 1.44269504089f, 1.44269504089f, 1.44269504089f, args[0].type.cols, args[0].prec);
+        return emit_unop(IrOp::Exp2, emit_binop(IrOp::Mul, args[0], log2e, loc));
+    }
+    if (lname == "log" && !args.empty()) {
+        Value ln2 = emit_const(0.69314718056f, 0.69314718056f, 0.69314718056f, 0.69314718056f, args[0].type.cols, args[0].prec);
+        return emit_binop(IrOp::Mul, emit_unop(IrOp::Log2, args[0]), ln2, loc);
+    }
+    if (lname == "log10" && !args.empty()) {
+        Value l10_2 = emit_const(0.30102999566f, 0.30102999566f, 0.30102999566f, 0.30102999566f, args[0].type.cols, args[0].prec);
+        return emit_binop(IrOp::Mul, emit_unop(IrOp::Log2, args[0]), l10_2, loc);
+    }
     if (lname == "pow" && args.size() >= 2) {
-        return emit_unop(IrOp::Exp2, emit_binop(IrOp::Mul, emit_unop(IrOp::Log2, args[0]), args[1], loc));
+        Value eps = emit_const(1e-6f, 1e-6f, 1e-6f, 1e-6f, args[0].type.cols, args[0].prec);
+        Value base = emit_binop(IrOp::Max, emit_unop(IrOp::Abs, args[0]), eps, loc);
+        return emit_unop(IrOp::Exp2, emit_binop(IrOp::Mul, emit_unop(IrOp::Log2, base), args[1], loc));
+    }
+    if (lname == "asin" && !args.empty()) {
+        // Standard Mesa 3D / Abramowitz-Stegun polynomial minimax approximation
+        uint8_t c = args[0].type.cols;
+        Precision p = args[0].prec;
+        Value x = args[0];
+        Value ax = emit_unop(IrOp::Abs, x);
+        Value one = emit_const(1.0f, 1.0f, 1.0f, 1.0f, c, p);
+        Value c0 = emit_const(1.5707288f, 1.5707288f, 1.5707288f, 1.5707288f, c, p);
+        Value c1 = emit_const(-0.2121144f, -0.2121144f, -0.2121144f, -0.2121144f, c, p);
+        Value c2 = emit_const(0.0742610f, 0.0742610f, 0.0742610f, 0.0742610f, c, p);
+        Value c3 = emit_const(-0.0187293f, -0.0187293f, -0.0187293f, -0.0187293f, c, p);
+        Value half_pi = emit_const(1.57079632679f, 1.57079632679f, 1.57079632679f, 1.57079632679f, c, p);
+        Value poly = emit_binop(IrOp::Add, c2, emit_binop(IrOp::Mul, c3, ax, loc), loc);
+        poly = emit_binop(IrOp::Add, c1, emit_binop(IrOp::Mul, poly, ax, loc), loc);
+        poly = emit_binop(IrOp::Add, c0, emit_binop(IrOp::Mul, poly, ax, loc), loc);
+        Value r = emit_binop(IrOp::Sub, half_pi, emit_binop(IrOp::Mul, emit_unop(IrOp::Sqrt, emit_binop(IrOp::Sub, one, ax, loc)), poly, loc), loc);
+        return emit_binop(IrOp::Mul, emit_unop(IrOp::Sign, x), r, loc);
+    }
+    if (lname == "acos" && !args.empty()) {
+        uint8_t c = args[0].type.cols;
+        Precision p = args[0].prec;
+        Value half_pi = emit_const(1.57079632679f, 1.57079632679f, 1.57079632679f, 1.57079632679f, c, p);
+        return emit_binop(IrOp::Sub, half_pi, lower_builtin_call("asin", args, loc), loc);
+    }
+    if (lname == "atan" && !args.empty()) {
+        uint8_t c = args[0].type.cols;
+        Precision p = args[0].prec;
+        Value x = args[0];
+        Value x2 = emit_binop(IrOp::Mul, x, x, loc);
+        Value one = emit_const(1.0f, 1.0f, 1.0f, 1.0f, c, p);
+        return lower_builtin_call("asin", {emit_binop(IrOp::Mul, x, emit_unop(IrOp::Rsq, emit_binop(IrOp::Add, one, x2, loc)), loc)}, loc);
+    }
+    if (lname == "atan2" && args.size() >= 2) {
+        // Standard Mesa 3D quadrant-aware atan2(y, x)
+        uint8_t c = std::max(args[0].type.cols, args[1].type.cols);
+        Precision p = combine_prec(args[0].prec, args[1].prec);
+        Value y = splat_or_broadcast(args[0], c);
+        Value x = splat_or_broadcast(args[1], c);
+        Value ax = emit_unop(IrOp::Abs, x);
+        Value ay = emit_unop(IrOp::Abs, y);
+        Value eps = emit_const(1e-7f, 1e-7f, 1e-7f, 1e-7f, c, p);
+        Value zero = emit_const(0.0f, 0.0f, 0.0f, 0.0f, c, p);
+        Value pi = emit_const(3.14159265359f, 3.14159265359f, 3.14159265359f, 3.14159265359f, c, p);
+        Value half_pi = emit_const(1.57079632679f, 1.57079632679f, 1.57079632679f, 1.57079632679f, c, p);
+        Value t0 = emit_binop(IrOp::Min, ax, ay, loc);
+        Value t1 = emit_binop(IrOp::Max, emit_binop(IrOp::Max, ax, ay, loc), eps, loc);
+        Value a = emit_binop(IrOp::Div, t0, t1, loc);
+        Value s = emit_binop(IrOp::Mul, a, a, loc);
+        Value k1 = emit_const(-0.0464964749f, -0.0464964749f, -0.0464964749f, -0.0464964749f, c, p);
+        Value k2 = emit_const(0.15931422f, 0.15931422f, 0.15931422f, 0.15931422f, c, p);
+        Value k3 = emit_const(-0.327622764f, -0.327622764f, -0.327622764f, -0.327622764f, c, p);
+        Value r = emit_binop(IrOp::Add, k2, emit_binop(IrOp::Mul, k1, s, loc), loc);
+        r = emit_binop(IrOp::Add, k3, emit_binop(IrOp::Mul, r, s, loc), loc);
+        r = emit_binop(IrOp::Add, a, emit_binop(IrOp::Mul, emit_binop(IrOp::Mul, r, s, loc), a, loc), loc);
+        Value swap_cond = emit_binop(IrOp::CmpGt, ay, ax, loc);
+        r = emit_select(swap_cond, emit_binop(IrOp::Sub, half_pi, r, loc), r);
+        Value xneg = emit_binop(IrOp::CmpLt, x, zero, loc);
+        r = emit_select(xneg, emit_binop(IrOp::Sub, pi, r, loc), r);
+        Value yneg = emit_binop(IrOp::CmpLt, y, zero, loc);
+        return emit_select(yneg, emit_unop(IrOp::Neg, r), r);
+    }
+    if (lname == "sinh" && !args.empty()) {
+        Value half = emit_const(0.5f, 0.5f, 0.5f, 0.5f, args[0].type.cols, args[0].prec);
+        return emit_binop(IrOp::Mul, half,
+                          emit_binop(IrOp::Sub, lower_builtin_call("exp", args, loc),
+                                     lower_builtin_call("exp", {emit_unop(IrOp::Neg, args[0])}, loc), loc), loc);
+    }
+    if (lname == "cosh" && !args.empty()) {
+        Value half = emit_const(0.5f, 0.5f, 0.5f, 0.5f, args[0].type.cols, args[0].prec);
+        return emit_binop(IrOp::Mul, half,
+                          emit_binop(IrOp::Add, lower_builtin_call("exp", args, loc),
+                                     lower_builtin_call("exp", {emit_unop(IrOp::Neg, args[0])}, loc), loc), loc);
+    }
+    if (lname == "tanh" && !args.empty()) {
+        Value two = emit_const(2.0f, 2.0f, 2.0f, 2.0f, args[0].type.cols, args[0].prec);
+        Value one = emit_const(1.0f, 1.0f, 1.0f, 1.0f, args[0].type.cols, args[0].prec);
+        Value e2x = lower_builtin_call("exp", {emit_binop(IrOp::Mul, two, args[0], loc)}, loc);
+        return emit_binop(IrOp::Div, emit_binop(IrOp::Sub, e2x, one, loc), emit_binop(IrOp::Add, e2x, one, loc), loc);
+    }
+    if (lname == "radians" && !args.empty()) {
+        Value k = emit_const(0.01745329252f, 0.01745329252f, 0.01745329252f, 0.01745329252f, args[0].type.cols, args[0].prec);
+        return emit_binop(IrOp::Mul, args[0], k, loc);
+    }
+    if (lname == "degrees" && !args.empty()) {
+        Value k = emit_const(57.2957795131f, 57.2957795131f, 57.2957795131f, 57.2957795131f, args[0].type.cols, args[0].prec);
+        return emit_binop(IrOp::Mul, args[0], k, loc);
     }
     if (lname == "step" && args.size() >= 2) {
         return emit_binop(IrOp::CmpGe, args[1], args[0], loc);
@@ -1645,24 +2289,114 @@ Lowerer::Value Lowerer::lower_builtin_call(const std::string &name, const std::v
         return emit_binop(IrOp::Mul, emit_binop(IrOp::Mul, t, t, loc),
                           emit_binop(IrOp::Sub, three, emit_binop(IrOp::Mul, two, t, loc), loc), loc);
     }
-    if ((lname == "tex2d" || lname == "tex2dproj" || lname == "tex2dbias" || lname == "tex2dlod" ||
+    if ((lname == "any" || lname == "all") && !args.empty()) {
+        const Value &v = args[0];
+        Value zero = emit_const(0.0f, 0.0f, 0.0f, 0.0f, v.type.cols, v.prec);
+        Value nonzero = emit_binop(IrOp::CmpNe, v, zero, loc);
+        uint8_t s0[4] = {0, 0, 0, 0};
+        Value acc = swizzle_value(nonzero, s0, 1);
+        for (uint8_t c = 1; c < v.type.cols; ++c) {
+            uint8_t sc[4] = {c, c, c, c};
+            Value elem = swizzle_value(nonzero, sc, 1);
+            acc = emit_binop(lname == "any" ? IrOp::Max : IrOp::Min, acc, elem, loc);
+        }
+        return acc;
+    }
+    if (lname == "clip" && !args.empty()) {
+        // Discard pixel if any component of x < 0
+        Value zero = emit_const(0.0f, 0.0f, 0.0f, 0.0f, args[0].type.cols, args[0].prec);
+        Value neg_mask = emit_binop(IrOp::CmpLt, args[0], zero, loc);
+        Value any_neg = lower_builtin_call("any", {neg_mask}, loc);
+        uint32_t keep_lbl = new_label();
+        IrInstr br;
+        br.op = IrOp::BranchIfZero;
+        br.src0 = any_neg.vreg;
+        br.imm_index = keep_lbl;
+        ir_.instrs.push_back(br);
+
+        ir_.uses_discard = true;
+        IrInstr disc;
+        disc.op = IrOp::Discard;
+        ir_.instrs.push_back(disc);
+
+        IrInstr kl;
+        kl.op = IrOp::Label;
+        kl.imm_index = keep_lbl;
+        ir_.instrs.push_back(kl);
+        return emit_const(0, 0, 0, 0, 1);
+    }
+    if ((lname == "ddx" || lname == "dfdx") && !args.empty()) {
+        return emit_unop(IrOp::Ddx, args[0]);
+    }
+    if ((lname == "ddy" || lname == "dfdy") && !args.empty()) {
+        return emit_unop(IrOp::Ddy, args[0]);
+    }
+    if (lname == "fwidth" && !args.empty()) {
+        return emit_binop(IrOp::Add, emit_unop(IrOp::Abs, emit_unop(IrOp::Ddx, args[0])),
+                          emit_unop(IrOp::Abs, emit_unop(IrOp::Ddy, args[0])), loc);
+    }
+    if ((lname == "isfinite" || lname == "isinf" || lname == "isnan") && !args.empty()) {
+        Value eq = emit_binop(IrOp::CmpEq, args[0], args[0], loc);
+        if (lname == "isnan") {
+            Value one = emit_const(1.0f, 1.0f, 1.0f, 1.0f, eq.type.cols, eq.prec);
+            return emit_binop(IrOp::Sub, one, eq, loc);
+        }
+        if (lname == "isinf") {
+            return emit_const(0.0f, 0.0f, 0.0f, 0.0f, eq.type.cols, eq.prec);
+        }
+        return eq;
+    }
+    if ((lname == "tex1d" || lname == "tex1dproj" || lname == "tex1dlod" ||
+         lname == "tex2d" || lname == "tex2dproj" || lname == "tex2dbias" || lname == "tex2dlod" || lname == "tex2dfetch" ||
+         lname == "tex3d" || lname == "tex3dproj" || lname == "tex3dlod" ||
          lname == "texcube" || lname == "texcubebias" || lname == "texcubelod") &&
         args.size() >= 2) {
         bool is_cube = (lname.find("cube") != std::string::npos);
+        bool is_1d = (lname.find("1d") != std::string::npos);
+        bool is_3d = (lname.find("3d") != std::string::npos);
+        bool is_proj = (lname.find("proj") != std::string::npos);
+        uint8_t lod_mode = 0;
+        if (lname.find("bias") != std::string::npos) lod_mode = 1;
+        else if (lname.find("lod") != std::string::npos) lod_mode = 2;
+
         uint32_t smp_idx = (args[0].sampler_index >= 0) ? static_cast<uint32_t>(args[0].sampler_index) : 0;
         if (smp_idx < ir_.samplers.size()) {
             ir_.samplers[smp_idx].is_dependent = true;
         }
+
+        Value coords = args[1];
+        if (is_proj && !is_cube) {
+            uint8_t denom_comp = (coords.type.cols >= 4) ? 3 : (coords.type.cols >= 3 ? 2 : 1);
+            uint8_t sw_w[4] = {denom_comp, denom_comp, denom_comp, denom_comp};
+            Value denom = swizzle_value(coords, sw_w, is_1d ? 1 : (is_3d ? 3 : 2));
+            uint8_t sw_xy[4] = {0, 1, 2, 3};
+            Value numer = swizzle_value(coords, sw_xy, is_1d ? 1 : (is_3d ? 3 : 2));
+            coords = emit_binop(IrOp::Div, numer, denom, loc);
+        }
+
         Value out;
         out.vreg = new_vreg();
         out.type = TypeSpec{BaseKind::Float, 1, 4, 0, {}};
         out.prec = Precision::Float32;
 
         IrInstr smp;
-        smp.op = is_cube ? IrOp::TexCube : IrOp::Tex2D;
+        if (is_cube) {
+            smp.op = IrOp::TexCube;
+            smp.tex_dim = 3;
+        } else if (is_3d) {
+            smp.op = IrOp::Tex3D;
+            smp.tex_dim = 2;
+        } else if (is_1d) {
+            smp.op = IrOp::Tex1D;
+            smp.tex_dim = 0;
+        } else {
+            smp.op = IrOp::Tex2D;
+            smp.tex_dim = 1;
+        }
+        smp.tex_lod_mode = lod_mode;
         smp.dst = out.vreg;
         smp.dst_mask = 0xF;
-        smp.src0 = args[1].vreg;
+        smp.src0 = coords.vreg;
         smp.comp_count = 4;
         smp.prec = Precision::Float32;
         smp.imm_index = smp_idx;

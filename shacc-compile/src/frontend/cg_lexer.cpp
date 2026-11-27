@@ -203,7 +203,8 @@ std::vector<Token> Lexer::tokenize(const std::string &source, std::vector<Diagno
                     }
                 }
             }
-            if (i < source.size() && (source[i] == 'f' || source[i] == 'F' || source[i] == 'h' || source[i] == 'H')) {
+            if (i < source.size() && (source[i] == 'f' || source[i] == 'F' || source[i] == 'h' || source[i] == 'H' ||
+                                      source[i] == 'x' || source[i] == 'X')) {
                 is_float = true;
                 ++i;
                 ++col;

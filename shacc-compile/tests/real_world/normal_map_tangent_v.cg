@@ -1,0 +1,54 @@
+// Vita3K emulator project / shacc-compile clean-room shader suite
+// Copyright (C) 2026 Vita3K team
+//
+// Clean-room TBN normal-mapping + dual-matrix vertex shader
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+struct VS_IN {
+    float3 pos     : POSITION;
+    float3 normal  : NORMAL;
+    float4 tangent : TANGENT;
+    float2 uv      : TEXCOORD0;
+};
+
+struct VS_OUT {
+    float4 clipPos   : POSITION;
+    float3 worldPos  : TEXCOORD0;
+    float3 normalW   : TEXCOORD1;
+    float3 tangentW  : TEXCOORD2;
+    float3 binormW   : TEXCOORD3;
+    float2 uv        : TEXCOORD4;
+    float3 lightTan  : TEXCOORD5;
+};
+
+uniform float4x4 uModel;
+uniform float4x4 uViewProj;
+uniform float3   uLightDirW;
+uniform float2   uUvScale;
+
+VS_OUT main(VS_IN v) {
+    VS_OUT o;
+    float4x4 mvp = mul(uViewProj, uModel);
+    float4 worldPos = mul(uModel, float4(v.pos, 1.0f));
+    o.clipPos = mul(mvp, float4(v.pos, 1.0f));
+    o.worldPos = worldPos.xyz;
+
+    float3x3 model3 = (float3x3)uModel;
+    float3 N = normalize(mul(model3, v.normal));
+    float3 T = normalize(mul(model3, v.tangent.xyz));
+    T = normalize(T - N * dot(N, T));
+    float3 B = cross(N, T) * v.tangent.w;
+
+    o.normalW = N;
+    o.tangentW = T;
+    o.binormW = B;
+    o.uv = v.uv * uUvScale;
+
+    float3x3 tbn = float3x3(T, B, N);
+    o.lightTan = mul(tbn, normalize(uLightDirW));
+    return o;
+}

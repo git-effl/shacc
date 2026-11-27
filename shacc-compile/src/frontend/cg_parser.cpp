@@ -711,6 +711,7 @@ std::unique_ptr<Stmt> Parser::parse_var_decl_stmt(bool require_semicolon) {
 
     auto block = std::make_unique<Stmt>();
     block->kind = Stmt::Kind::Block;
+    block->is_scoped = false;
     block->loc = peek().loc;
 
     while (true) {

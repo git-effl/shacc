@@ -42,9 +42,12 @@ public:
         uint32_t vreg = 0;
         uint32_t io_index = 0;
         bool is_const = false;
+        bool has_const_int = false;
+        int64_t const_int_val = 0;
         std::unordered_map<std::string, VarSlot> struct_fields;
-        std::vector<uint32_t> matrix_vregs; // row vregs for matrices
-        std::vector<uint32_t> array_vregs;  // element vregs for local arrays
+        std::vector<uint32_t> matrix_vregs;                     // row vregs for matrices
+        std::vector<uint32_t> array_vregs;                      // element vregs for scalar/vector arrays
+        std::vector<std::vector<uint32_t>> array_matrix_vregs;  // [elem][row] for matrix arrays
     };
 
     struct Value {
@@ -53,6 +56,8 @@ public:
         Precision prec = Precision::Float32;
         bool is_const = false;
         float const_vals[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        bool has_const_int = false;
+        int64_t const_int_val = 0;
         std::vector<uint32_t> matrix_rows;
         int32_t sampler_index = -1;
         bool is_cube_sampler = false;
@@ -108,11 +113,16 @@ private:
     Value read_slot(const VarSlot &slot);
     void write_slot(VarSlot &slot, const Value &val, uint8_t mask = 0xF);
     Value splat_or_broadcast(const Value &v, uint8_t target_cols);
+    Value swizzle_value(const Value &v, const uint8_t swiz[4], uint8_t cols);
     Value emit_const(float x, float y, float z, float w, uint8_t cols, Precision prec = Precision::Float32);
     Value emit_binop(IrOp op, const Value &a, const Value &b, const SourceLoc &loc);
     Value emit_unop(IrOp op, const Value &a);
+    Value emit_select(const Value &cond, const Value &t, const Value &f);
 
     bool parse_swizzle_indices(const std::string &swiz, uint8_t max_comp, std::vector<uint8_t> &out);
+    bool try_eval_const_int(const Expr &expr, int64_t &out);
+    bool contains_break_or_continue(const Stmt &stmt) const;
+    bool try_unroll_for(const Stmt &stmt);
 
     void lower_stmt(const Stmt &stmt);
     Value lower_expr(const Expr &expr);

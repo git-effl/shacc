@@ -45,6 +45,10 @@ enum class IrOp {
     Max,
     Floor,
     Frac,
+    Trunc,
+    Round,
+    Sign,
+    Mod,
     Sqrt,
     Rsq,
     Rcp,
@@ -52,6 +56,8 @@ enum class IrOp {
     Cos,
     Exp2,
     Log2,
+    Ddx,
+    Ddy,
     CmpLt,
     CmpLe,
     CmpGt,
@@ -63,7 +69,9 @@ enum class IrOp {
     BitXor,
     BitNot,
     Select,
+    Tex1D,
     Tex2D,
+    Tex3D,
     TexCube,
     Discard,
     Label,
@@ -147,6 +155,8 @@ struct IrInstr {
     uint32_t imm_index = 0; // input/output/uniform/sampler/label index
     uint32_t imm_offset = 0;
     bool is_cube_tex = false;
+    uint8_t tex_dim = 1;      // 0=1D, 1=2D, 2=3D, 3=Cube
+    uint8_t tex_lod_mode = 0; // 0=normal, 1=bias, 2=lod, 3=grad
 };
 
 struct IrModule {

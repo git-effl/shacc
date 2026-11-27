@@ -164,8 +164,8 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
             uint16_t o_base = (ins.imm_index < ir.outputs.size())
                                   ? static_cast<uint16_t>(ir.outputs[ins.imm_index].out_offset)
                                   : 0;
-            if (ir.profile == SCE_SHACCCG_PROFILE_FP) {
-                // Pack RGBA F32 -> F16/F32 into o0 / pa0 and emit
+            if (ir.profile == SCE_SHACCCG_PROFILE_FP && ins.comp_count > 1) {
+                // Pack RGBA F32 -> F16 into o0 / pa0 and emit
                 RegRef pa_out{RegisterBank::OUTPUT, o_base};
                 out.primary_instrs.push_back(encode_vpck(
                     ExtPredicate::NONE, false, PackFormat::F16, PackFormat::F32, ins.dst_mask, pa_out, s0, s0));
@@ -259,9 +259,15 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
                 }
             }
             RegRef cd{RegisterBank::TEMP, static_cast<uint16_t>(dst.num + dst_c)};
-            RegRef scr{RegisterBank::TEMP, scratch_base};
-            out.primary_instrs.push_back(encode_vmov(ExtPredicate::NONE, false, 0xF, scr, s0));
-            out.primary_instrs.push_back(encode_vdp(ExtPredicate::NONE, false, ins.comp_count == 4, 0xF, cd, 0, s1, static_cast<uint8_t>(ins.comp_count - 1)));
+            RegRef i0{RegisterBank::INTERNAL, 0};
+            uint8_t count = std::min<uint8_t>(std::max<uint8_t>(ins.comp_count, 1), 4);
+            for (uint8_t c = 0; c < count; ++c) {
+                RegRef cs{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
+                out.primary_instrs.push_back(
+                    encode_vmov(ExtPredicate::NONE, false, static_cast<uint8_t>(1u << c), i0, cs));
+            }
+            out.primary_instrs.push_back(encode_vdp(
+                ExtPredicate::NONE, false, count == 4, 0xF, cd, 0, s1, static_cast<uint8_t>(count - 1)));
             break;
         }
         case frontend::IrOp::Frac: {
@@ -279,6 +285,84 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
                 RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
                 out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::FRC, 0xF, scr, c0, c0));
                 out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::SUB, 0xF, cd, c0, scr));
+            }
+            break;
+        }
+        case frontend::IrOp::Trunc: {
+            for (uint8_t c = 0; c < ins.comp_count && c < 4; ++c) {
+                RegRef scr0{RegisterBank::TEMP, scratch_base};
+                RegRef scr1{RegisterBank::TEMP, static_cast<uint16_t>(scratch_base + 1)};
+                RegRef cd{RegisterBank::TEMP, static_cast<uint16_t>(dst.num + c)};
+                RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
+                // scr0 = floor(|c0|)
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::MAX, 0xF, scr0, c0, c0, 0xE4, 0xE4 & 0xF, 2, 0));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::FRC, 0xF, scr1, scr0, scr0));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::SUB, 0xF, scr0, scr0, scr1));
+                // p0 = (c0 < 0)
+                out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NEG, VTstZero::NONE, scr1, c0, c0, VTstAluOp::ADD));
+                out.primary_instrs.push_back(encode_vmov(ExtPredicate::NEG_P0, false, 0xF, cd, scr0));
+                out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::NONE, false, scr1, -1.0f));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::P0, VNMADOp2::MUL, 0xF, cd, scr0, scr1));
+            }
+            break;
+        }
+        case frontend::IrOp::Round: {
+            for (uint8_t c = 0; c < ins.comp_count && c < 4; ++c) {
+                RegRef scr0{RegisterBank::TEMP, scratch_base};
+                RegRef scr1{RegisterBank::TEMP, static_cast<uint16_t>(scratch_base + 1)};
+                RegRef cd{RegisterBank::TEMP, static_cast<uint16_t>(dst.num + c)};
+                RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
+                out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::NONE, false, scr0, 0.5f));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::ADD, 0xF, scr0, c0, scr0));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::FRC, 0xF, scr1, scr0, scr0));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::SUB, 0xF, cd, scr0, scr1));
+            }
+            break;
+        }
+        case frontend::IrOp::Sign: {
+            for (uint8_t c = 0; c < ins.comp_count && c < 4; ++c) {
+                RegRef scr0{RegisterBank::TEMP, scratch_base};
+                RegRef cd{RegisterBank::TEMP, static_cast<uint16_t>(dst.num + c)};
+                RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
+                out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::POS, VTstZero::NONE, scr0, c0, c0, VTstAluOp::ADD));
+                out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::NONE, false, cd, 0.0f));
+                out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::P0, false, cd, 1.0f));
+                out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NEG, VTstZero::NONE, scr0, c0, c0, VTstAluOp::ADD));
+                out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::P0, false, cd, -1.0f));
+            }
+            break;
+        }
+        case frontend::IrOp::Mod: {
+            for (uint8_t c = 0; c < ins.comp_count && c < 4; ++c) {
+                RegRef scr0{RegisterBank::TEMP, scratch_base};
+                RegRef scr1{RegisterBank::TEMP, static_cast<uint16_t>(scratch_base + 1)};
+                RegRef scr2{RegisterBank::TEMP, static_cast<uint16_t>(scratch_base + 2)};
+                RegRef cd{RegisterBank::TEMP, static_cast<uint16_t>(dst.num + c)};
+                RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
+                RegRef c1{RegisterBank::TEMP, static_cast<uint16_t>(s1.num + c)};
+                // q = c0 / c1
+                out.primary_instrs.push_back(encode_vcomp(ExtPredicate::NONE, VCompOp2::RCP, VCompOpExt::NONE, false, 0xF, scr0, c1, is_f16));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::MUL, 0xF, scr0, c0, scr0));
+                // scr1 = floor(|q|)
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::MAX, 0xF, scr1, scr0, scr0, 0xE4, 0xE4 & 0xF, 2, 0));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::FRC, 0xF, scr2, scr1, scr1));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::SUB, 0xF, scr1, scr1, scr2));
+                // scr1 = trunc(q)
+                out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NEG, VTstZero::NONE, scr2, scr0, scr0, VTstAluOp::ADD));
+                out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::NONE, false, scr2, -1.0f));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::P0, VNMADOp2::MUL, 0xF, scr1, scr1, scr2));
+                // cd = c0 - scr1 * c1
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::MUL, 0xF, scr1, scr1, c1));
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::SUB, 0xF, cd, c0, scr1));
+            }
+            break;
+        }
+        case frontend::IrOp::Ddx:
+        case frontend::IrOp::Ddy: {
+            for (uint8_t c = 0; c < ins.comp_count && c < 4; ++c) {
+                RegRef cd{RegisterBank::TEMP, static_cast<uint16_t>(dst.num + c)};
+                RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
+                out.primary_instrs.push_back(encode_vnmad(is_f16, ExtPredicate::NONE, VNMADOp2::DSX, 0xF, cd, c0, c0));
             }
             break;
         }
@@ -312,15 +396,19 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
         case frontend::IrOp::CmpNe: {
             VTstSign sgn = VTstSign::NONE;
             VTstZero zro = VTstZero::NONE;
-            if (ins.op == frontend::IrOp::CmpLt || ins.op == frontend::IrOp::CmpLe) sgn = VTstSign::NEG;
-            if (ins.op == frontend::IrOp::CmpGt || ins.op == frontend::IrOp::CmpGe) sgn = VTstSign::POS;
-            if (ins.op == frontend::IrOp::CmpEq) zro = VTstZero::ZERO;
-            if (ins.op == frontend::IrOp::CmpNe) zro = VTstZero::NONZERO;
+            if (ins.op == frontend::IrOp::CmpLt) sgn = VTstSign::NEG;
+            else if (ins.op == frontend::IrOp::CmpLe) { sgn = VTstSign::NEG; zro = VTstZero::ZERO; }
+            else if (ins.op == frontend::IrOp::CmpGt) sgn = VTstSign::POS;
+            else if (ins.op == frontend::IrOp::CmpGe) { sgn = VTstSign::POS; zro = VTstZero::ZERO; }
+            else if (ins.op == frontend::IrOp::CmpEq) zro = VTstZero::ZERO;
+            else if (ins.op == frontend::IrOp::CmpNe) zro = VTstZero::NONZERO;
             for (uint8_t c = 0; c < ins.comp_count && c < 4; ++c) {
                 RegRef cd{RegisterBank::TEMP, static_cast<uint16_t>(dst.num + c)};
                 RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
                 RegRef c1{RegisterBank::TEMP, static_cast<uint16_t>(s1.num + c)};
-                out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, sgn, zro, cd, c0, c1));
+                out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, sgn, zro, cd, c0, c1, VTstAluOp::SUB));
+                out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::P0, false, cd, 1.0f));
+                out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::NEG_P0, false, cd, 0.0f));
             }
             break;
         }
@@ -336,21 +424,42 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
                 RegRef c2{RegisterBank::TEMP, static_cast<uint16_t>(s2.num + c)};
                 if (ins.op == frontend::IrOp::Select) {
                     RegRef scr{RegisterBank::TEMP, scratch_base};
-                    out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NONE, VTstZero::NONZERO, scr, c0, c0));
+                    out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NONE, VTstZero::NONZERO, scr, c0, c0, VTstAluOp::ADD));
                     out.primary_instrs.push_back(encode_vmov(ExtPredicate::P0, false, 0xF, cd, c1));
                     out.primary_instrs.push_back(encode_vmov(ExtPredicate::NEG_P0, false, 0xF, cd, c2));
+                } else if (ins.op == frontend::IrOp::BitNot) {
+                    RegRef scr{RegisterBank::TEMP, scratch_base};
+                    out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NONE, VTstZero::ZERO, scr, c0, c0, VTstAluOp::ADD));
+                    out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::P0, false, cd, 1.0f));
+                    out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::NEG_P0, false, cd, 0.0f));
+                } else if (ins.op == frontend::IrOp::BitOr) {
+                    out.primary_instrs.push_back(encode_vnmad(false, ExtPredicate::NONE, VNMADOp2::MAX, 0xF, cd, c0, c1));
+                } else if (ins.op == frontend::IrOp::BitXor) {
+                    RegRef scr{RegisterBank::TEMP, scratch_base};
+                    out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NONE, VTstZero::NONZERO, scr, c0, c1, VTstAluOp::SUB));
+                    out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::P0, false, cd, 1.0f));
+                    out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::NEG_P0, false, cd, 0.0f));
                 } else {
-                    out.primary_instrs.push_back(encode_vnmad(false, ExtPredicate::NONE, VNMADOp2::MUL, 0xF, cd, c0, c1));
+                    out.primary_instrs.push_back(encode_vnmad(false, ExtPredicate::NONE, VNMADOp2::MIN, 0xF, cd, c0, c1));
                 }
             }
             break;
         }
+        case frontend::IrOp::Tex1D:
         case frontend::IrOp::Tex2D:
+        case frontend::IrOp::Tex3D:
         case frontend::IrOp::TexCube: {
             uint16_t tex_sa = static_cast<uint16_t>(out.texture_sa_base + ins.imm_index * 4u);
             RegRef texstate{RegisterBank::SECATTR, tex_sa};
-            SmpDim dim = ins.is_cube_tex ? SmpDim::DIM_CUBE : SmpDim::DIM_2D;
-            out.primary_instrs.push_back(encode_smp(ExtPredicate::NONE, dim, SmpLodMode::NORMAL, dst, s0, texstate));
+            SmpDim dim = SmpDim::DIM_2D;
+            if (ins.op == frontend::IrOp::Tex1D || ins.tex_dim == 0) dim = SmpDim::DIM_1D;
+            else if (ins.op == frontend::IrOp::Tex3D || ins.tex_dim == 2) dim = SmpDim::DIM_3D;
+            else if (ins.op == frontend::IrOp::TexCube || ins.is_cube_tex || ins.tex_dim == 3) dim = SmpDim::DIM_CUBE;
+            SmpLodMode lod = SmpLodMode::NORMAL;
+            if (ins.tex_lod_mode == 1) lod = SmpLodMode::BIAS;
+            else if (ins.tex_lod_mode == 2) lod = SmpLodMode::REPLACE;
+            else if (ins.tex_lod_mode == 3) lod = SmpLodMode::GRADIENT;
+            out.primary_instrs.push_back(encode_smp(ExtPredicate::NONE, dim, lod, dst, s0, texstate));
             break;
         }
         case frontend::IrOp::Discard: {
@@ -369,7 +478,7 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
         }
         case frontend::IrOp::BranchIfZero: {
             RegRef scr{RegisterBank::TEMP, scratch_base};
-            out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NONE, VTstZero::ZERO, scr, s0, s0));
+            out.primary_instrs.push_back(encode_vtst(ExtPredicate::NONE, 0, VTstSign::NONE, VTstZero::ZERO, scr, s0, s0, VTstAluOp::ADD));
             PendingBranch pb{out.primary_instrs.size(), ins.imm_index, ExtPredicate::P0};
             pending_branches.push_back(pb);
             out.primary_instrs.push_back(encode_br(ExtPredicate::P0, false, 0));

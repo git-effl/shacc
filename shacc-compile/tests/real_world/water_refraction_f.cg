@@ -1,0 +1,59 @@
+// Vita3K emulator project / shacc-compile clean-room shader suite
+// Copyright (C) 2026 Vita3K team
+//
+// Clean-room animated water surface refraction + Schlick Fresnel fragment shader
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+struct PS_IN {
+    float3 worldPos : TEXCOORD0;
+    float2 uv       : TEXCOORD1;
+    float4 screenUv : TEXCOORD2;
+};
+
+uniform sampler2D   uWaveNormalMap : TEXUNIT0;
+uniform sampler2D   uRefractScene  : TEXUNIT1;
+uniform samplerCUBE uSkyCube       : TEXUNIT2;
+
+uniform float3 uCameraPos;
+uniform float3 uDeepColor;
+uniform float3 uShallowColor;
+uniform float  uTime;
+uniform float  uDistortion;
+
+void computeWaveUv(float2 baseUv, float t, out float2 uvA, out float2 uvB) {
+    float s, c;
+    sincos(t * 0.25f, s, c);
+    uvA = baseUv * 2.0f + float2(c * 0.15f, t * 0.07f);
+    uvB = baseUv * 3.5f - float2(t * 0.05f, s * 0.12f);
+}
+
+half4 main(PS_IN inp) : COLOR {
+    float2 uvA, uvB;
+    computeWaveUv(inp.uv, uTime, uvA, uvB);
+
+    float3 n1 = tex2D(uWaveNormalMap, uvA).xyz * 2.0f - float3(1.0f, 1.0f, 1.0f);
+    float3 n2 = tex2D(uWaveNormalMap, uvB).xyz * 2.0f - float3(1.0f, 1.0f, 1.0f);
+    float3 N = normalize(float3(n1.xy + n2.xy, max(n1.z * n2.z, 0.25f)));
+
+    float3 V = normalize(uCameraPos - inp.worldPos);
+    float3 R = reflect(-V, N);
+    float3 refrVec = refract(-V, N, 0.75f);
+
+    float2 scr = inp.screenUv.xy / max(inp.screenUv.w, 0.0001f);
+    float2 refrUv = saturate(scr + (N.xz + refrVec.xz * 0.25f) * uDistortion);
+
+    float3 underWater = tex2D(uRefractScene, refrUv).rgb;
+    float3 skyRefl = texCUBE(uSkyCube, R).rgb;
+
+    float fresnel = 0.02f + 0.98f * pow(saturate(1.0f - max(dot(N, V), 0.0f)), 5.0f);
+    float depthBlend = saturate(sin(inp.uv.x * 6.2831f) * 0.1f + 0.45f);
+    float3 waterTint = lerp(uShallowColor, uDeepColor, depthBlend);
+    float3 refracted = lerp(underWater * waterTint, waterTint, 0.35f);
+
+    float3 finalCol = lerp(refracted, skyRefl, saturate(fresnel));
+    return (half4)float4(saturate(finalCol), 0.95f);
+}

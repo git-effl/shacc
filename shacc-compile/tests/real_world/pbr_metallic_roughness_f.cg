@@ -1,0 +1,94 @@
+// Vita3K emulator project / shacc-compile clean-room shader suite
+// Copyright (C) 2026 Vita3K team
+//
+// Clean-room Cook-Torrance GGX Metallic-Roughness PBR fragment shader
+// Mathematical lowerings aligned with standard clean-room BRDF / Mesa 3D math.
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+#define PI 3.14159265f
+
+struct PS_IN {
+    float3 worldPos : TEXCOORD0;
+    float3 normalW  : TEXCOORD1;
+    float3 tangentW : TEXCOORD2;
+    float3 binormW  : TEXCOORD3;
+    float2 uv       : TEXCOORD4;
+};
+
+uniform sampler2D   uAlbedoMap    : TEXUNIT0;
+uniform sampler2D   uNormalMap    : TEXUNIT1;
+uniform sampler2D   uMetalRough   : TEXUNIT2;
+uniform samplerCUBE uIrradiance   : TEXUNIT3;
+
+uniform float3 uCameraPos;
+uniform float3 uSunDir;
+uniform float3 uSunColor;
+uniform float  uExposure;
+uniform float  uEnvIntensity;
+
+float DistributionGGX(float NdotH, float roughness) {
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float denom = (NdotH * NdotH) * (a2 - 1.0f) + 1.0f;
+    return a2 / max(PI * denom * denom, 0.0001f);
+}
+
+float GeometrySchlickGGX(float NdotV, float roughness) {
+    float r = roughness + 1.0f;
+    float k = (r * r) / 8.0f;
+    return NdotV / max(NdotV * (1.0f - k) + k, 0.0001f);
+}
+
+float3 FresnelSchlick(float cosTheta, float3 F0) {
+    float x = saturate(1.0f - cosTheta);
+    float x2 = x * x;
+    return F0 + (float3(1.0f, 1.0f, 1.0f) - F0) * (x2 * x2 * x);
+}
+
+half4 main(PS_IN inp) : COLOR {
+    float4 albedoSample = tex2D(uAlbedoMap, inp.uv);
+    clip(albedoSample.a - 0.1f);
+    float3 albedo = pow(max(albedoSample.rgb, float3(0.001f, 0.001f, 0.001f)), float3(2.2f, 2.2f, 2.2f));
+
+    float2 mr = tex2D(uMetalRough, inp.uv).bg;
+    float metallic = saturate(mr.x);
+    float roughness = clamp(mr.y, 0.05f, 1.0f);
+
+    float3 nTex = tex2D(uNormalMap, inp.uv).xyz * 2.0f - float3(1.0f, 1.0f, 1.0f);
+    float3 T = normalize(inp.tangentW);
+    float3 B = normalize(inp.binormW);
+    float3 N_geo = normalize(inp.normalW);
+    float3 N = normalize(T * nTex.x + B * nTex.y + N_geo * nTex.z);
+
+    float3 V = normalize(uCameraPos - inp.worldPos);
+    float3 L = normalize(uSunDir);
+    float3 H = normalize(V + L);
+
+    float NdotL = max(dot(N, L), 0.0f);
+    float NdotV = max(dot(N, V), 0.001f);
+    float NdotH = max(dot(N, H), 0.0f);
+    float HdotV = max(dot(H, V), 0.0f);
+
+    float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), albedo, metallic);
+    float D = DistributionGGX(NdotH, roughness);
+    float G = GeometrySchlickGGX(NdotV, roughness) * GeometrySchlickGGX(NdotL, roughness);
+    float3 F = FresnelSchlick(HdotV, F0);
+
+    float3 specular = (D * G * F) / max(4.0f * NdotV * NdotL, 0.001f);
+    float3 kD = (float3(1.0f, 1.0f, 1.0f) - F) * (1.0f - metallic);
+    float3 direct = (kD * albedo / PI + specular) * uSunColor * NdotL;
+
+    float3 R = reflect(-V, N);
+    float3 envSpec = texCUBE(uIrradiance, R).rgb * FresnelSchlick(NdotV, F0);
+    float3 envDiff = texCUBE(uIrradiance, N).rgb * albedo * kD;
+    float3 color = direct + (envDiff + envSpec) * uEnvIntensity;
+
+    // Reinhard exposure tone mapping + sRGB gamma encode
+    float3 mapped = float3(1.0f, 1.0f, 1.0f) - exp(-color * uExposure);
+    float3 gamma = pow(max(mapped, float3(0.0f, 0.0f, 0.0f)), float3(1.0f / 2.2f, 1.0f / 2.2f, 1.0f / 2.2f));
+    return (half4)float4(saturate(gamma), albedoSample.a);
+}

@@ -1,0 +1,61 @@
+// Vita3K emulator project / shacc-compile clean-room shader suite
+// Copyright (C) 2026 Vita3K team
+//
+// Clean-room 4-tap PCF directional shadow map fragment shader
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+struct PS_IN {
+    float3 worldN    : TEXCOORD0;
+    float4 shadowPos : TEXCOORD1;
+    float2 uv        : TEXCOORD2;
+    float  viewDepth : TEXCOORD3;
+};
+
+uniform sampler2D uDiffuseTex : TEXUNIT0;
+uniform sampler2D uShadowMap  : TEXUNIT1;
+
+uniform float3 uLightDir;
+uniform float3 uLightColor;
+uniform float3 uAmbientColor;
+uniform float2 uShadowTexelSize;
+uniform float  uShadowBias;
+
+static const float2 kPoissonOffsets[4] = {
+    float2(-0.5f, -0.5f),
+    float2( 0.5f, -0.5f),
+    float2(-0.5f,  0.5f),
+    float2( 0.5f,  0.5f)
+};
+
+half4 main(PS_IN inp) : COLOR {
+    float4 albedo = tex2D(uDiffuseTex, inp.uv);
+    float3 N = normalize(inp.worldN);
+    float3 L = normalize(uLightDir);
+    float ndotl = max(dot(N, L), 0.0f);
+
+    float4 sc = inp.shadowPos;
+    float projZ = sc.z / max(sc.w, 0.0001f);
+    float bias = max(uShadowBias * (1.0f - ndotl), uShadowBias * 0.25f);
+
+    float visibility = 0.0f;
+    for (int i = 0; i < 4; ++i) {
+        float4 tapCoord = float4(
+            sc.xy + kPoissonOffsets[i] * uShadowTexelSize * sc.w,
+            sc.z,
+            sc.w
+        );
+        float mapDepth = tex2Dproj(uShadowMap, tapCoord).r;
+        visibility += step(projZ - bias, mapDepth);
+    }
+    visibility *= 0.25f;
+
+    float fade = 1.0f - smoothstep(40.0f, 60.0f, inp.viewDepth);
+    float shadowFactor = lerp(1.0f, visibility, fade);
+
+    float3 lit = uAmbientColor + uLightColor * (ndotl * shadowFactor);
+    return (half4)float4(albedo.rgb * lit, albedo.a);
+}

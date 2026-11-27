@@ -212,6 +212,156 @@ float4 main() : POSITION {
     std::cout << "[PASS] verify_error_reporting_and_cleanup\n";
 }
 
+void verify_mesa_math_and_control_flow() {
+    const char *vs = R"(
+struct VSIn {
+    float3 pos  : POSITION;
+    float3 nrm  : NORMAL;
+    float4 tan  : TANGENT;
+    float2 uv   : TEXCOORD0;
+};
+struct VSOut {
+    float4 clip : POSITION;
+    float3 tdir : TEXCOORD0;
+};
+uniform float4x4 uModel;
+uniform float4x4 uViewProj;
+uniform float3   uLight;
+
+VSOut main(VSIn v) {
+    VSOut o;
+    float4x4 mvp = mul(uViewProj, uModel);
+    o.clip = mul(mvp, float4(v.pos, 1.0f));
+    float3x3 m3 = (float3x3)uModel;
+    float3 N = normalize(mul(m3, v.nrm));
+    float3 T = normalize(mul(m3, v.tan.xyz));
+    float3 B = cross(N, T) * v.tan.w;
+    float3x3 tbn = float3x3(T, B, N);
+    o.tdir = mul(tbn, normalize(uLight));
+    return o;
+}
+)";
+    const SceShaccCgCompileOutput *vs_out = compile_mem("mesa_math_vs.cg", vs, SCE_SHACCCG_PROFILE_VP);
+    assert(vs_out != nullptr && vs_out->programData != nullptr);
+    const auto *vs_gxp = reinterpret_cast<const SceGxmProgram *>(vs_out->programData);
+    assert(std::memcmp(&vs_gxp->magic, "GXP\0", 4) == 0);
+    assert(vs_gxp->is_vertex());
+    assert(vs_gxp->primary_program_instr_count > 20);
+    sceShaccCgDestroyCompileOutput(vs_out);
+
+    const char *fs = R"(
+sampler2D uTex : TEXUNIT0;
+sampler2D uShadow : TEXUNIT1;
+uniform float4 uParams;
+static const float kWeights[4] = { 0.4f, 0.3f, 0.2f, 0.1f };
+
+void evalWave(float t, out float s, out float c) {
+    sincos(t, s, c);
+}
+
+half4 main(float2 uv : TEXCOORD0, float4 shadowUv : TEXCOORD1, float3 N : TEXCOORD2, float3 V : TEXCOORD3) : COLOR {
+    float s, c;
+    evalWave(uParams.x, s, c);
+    float4 base = tex2D(uTex, uv + float2(s, c) * 0.05f);
+    clip(base.a - 0.1f);
+    float sh = tex2Dproj(uShadow, shadowUv).r;
+    float3 refr = refract(normalize(-V), normalize(N), 0.75f);
+    float4 blinn = lit(dot(N, V), dot(N, refr), 16.0f);
+    float edge = fwidth(blinn.y);
+    float ang = atan2(refr.y, refr.x);
+    float sum = 0.0f;
+    for (int i = 0; i < 4; ++i) {
+        sum += kWeights[i] * (float)(i + 1);
+    }
+    int dynIdx = (int)clamp(uParams.y, 0.0f, 3.0f);
+    float w = kWeights[dynIdx];
+    float3 rgb = base.rgb * (sh * blinn.y + blinn.z * 0.25f) + float3(edge, abs(ang) * 0.1f, w * sum * 0.1f);
+    return (half4)float4(saturate(rgb), base.a);
+}
+)";
+    const SceShaccCgCompileOutput *fs_out = compile_mem("mesa_math_fs.cg", fs, SCE_SHACCCG_PROFILE_FP);
+    assert(fs_out != nullptr && fs_out->programData != nullptr);
+    const auto *fs_gxp = reinterpret_cast<const SceGxmProgram *>(fs_out->programData);
+    assert(std::memcmp(&fs_gxp->magic, "GXP\0", 4) == 0);
+    assert(fs_gxp->is_fragment());
+    assert((fs_gxp->program_flags & SCE_GXM_PROGRAM_FLAG_DISCARD_USED) != 0);
+    assert(fs_gxp->primary_program_instr_count > 50);
+    sceShaccCgDestroyCompileOutput(fs_out);
+    std::cout << "[PASS] verify_mesa_math_and_control_flow\n";
+}
+
+bool read_disk_file(const std::string &rel, std::string &out_text) {
+    const char *prefixes[] = {"", "shacc-compile/tests/real_world/", "tests/real_world/", "../tests/real_world/"};
+    for (const char *pfx : prefixes) {
+        std::string full = std::string(pfx) + rel;
+        FILE *fp = std::fopen(full.c_str(), "rb");
+        if (!fp) continue;
+        std::fseek(fp, 0, SEEK_END);
+        long sz = std::ftell(fp);
+        std::fseek(fp, 0, SEEK_SET);
+        if (sz > 0) {
+            out_text.resize(static_cast<size_t>(sz));
+            size_t n = std::fread(&out_text[0], 1, static_cast<size_t>(sz), fp);
+            out_text.resize(n);
+            std::fclose(fp);
+            return true;
+        }
+        std::fclose(fp);
+    }
+    return false;
+}
+
+void verify_real_world_shader_suite() {
+    struct Case {
+        const char *file;
+        SceShaccCgTargetProfile profile;
+    };
+    const Case cases[] = {
+        {"vitagl_2d_ui.cg", SCE_SHACCCG_PROFILE_VP},
+        {"mvp_transform_v.cg", SCE_SHACCCG_PROFILE_VP},
+        {"normal_map_tangent_v.cg", SCE_SHACCCG_PROFILE_VP},
+        {"particle_billboard_v.cg", SCE_SHACCCG_PROFILE_VP},
+        {"phong_lighting_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"multitex_lightmap_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"alpha_cutout_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"pbr_metallic_roughness_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"shadow_pcf_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"water_refraction_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"post_bloom_fx_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"cel_toon_outline_f.cg", SCE_SHACCCG_PROFILE_FP},
+    };
+
+    for (const auto &c : cases) {
+        std::string src;
+        bool loaded = read_disk_file(c.file, src);
+        assert(loaded && "failed to open real-world shader file");
+        const SceShaccCgCompileOutput *out = compile_mem(c.file, src, c.profile);
+        if (!out || !out->programData) {
+            if (out) {
+                for (uint32_t i = 0; i < out->diagnosticCount; ++i) {
+                    std::cerr << c.file << ":" << (out->diagnostics[i].location ? out->diagnostics[i].location->lineNumber : 0)
+                              << ": " << out->diagnostics[i].message << "\n";
+                }
+                sceShaccCgDestroyCompileOutput(out);
+            }
+            assert(false && "real-world shader failed to compile");
+        }
+        const auto *gxp = reinterpret_cast<const SceGxmProgram *>(out->programData);
+        assert(std::memcmp(&gxp->magic, "GXP\0", 4) == 0);
+        assert(gxp->size == out->programSize);
+        assert(gxp->primary_program_instr_count > 0);
+        if (c.profile == SCE_SHACCCG_PROFILE_VP) {
+            assert(gxp->is_vertex());
+        } else {
+            assert(gxp->is_fragment());
+        }
+        std::cout << "  [OK] " << c.file << " (" << out->programSize << " bytes, "
+                  << gxp->primary_program_instr_count << " USSE instrs)\n";
+        sceShaccCgDestroyCompileOutput(out);
+    }
+    std::cout << "[PASS] verify_real_world_shader_suite (12/12 shaders)\n";
+}
+
 } // namespace
 
 int main() {
@@ -219,6 +369,8 @@ int main() {
     verify_vertex_shader();
     verify_fragment_shader_and_include();
     verify_error_reporting_and_cleanup();
+    verify_mesa_math_and_control_flow();
+    verify_real_world_shader_suite();
     assert(g_alloc_count > 0);
     assert(g_alloc_count == g_free_count);
     std::cout << "All SceShaccCg tests passed (allocs=" << g_alloc_count << ", frees=" << g_free_count << ").\n";

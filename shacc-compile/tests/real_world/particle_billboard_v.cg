@@ -1,0 +1,51 @@
+// Vita3K emulator project / shacc-compile clean-room shader suite
+// Copyright (C) 2026 Vita3K team
+//
+// Clean-room rotated camera-facing particle billboard + sprite atlas vertex shader
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+
+struct VS_IN {
+    float3 centerPos : POSITION;
+    float2 corner    : TEXCOORD0; // [-0.5, +0.5] quad corner
+    float4 params    : TEXCOORD1; // x=size, y=angleRad, z=frameIdx, w=lifeNorm
+    half4  color     : COLOR0;
+};
+
+struct VS_OUT {
+    float4 clipPos : POSITION;
+    float2 uv      : TEXCOORD0;
+    half4  color   : COLOR0;
+};
+
+uniform float4x4 uViewProj;
+uniform float3   uCamRight;
+uniform float3   uCamUp;
+uniform float2   uAtlasGrid; // columns, rows
+
+VS_OUT main(VS_IN v) {
+    VS_OUT o;
+    float s, c;
+    sincos(v.params.y, s, c);
+
+    float2 rotated = float2(
+        v.corner.x * c - v.corner.y * s,
+        v.corner.x * s + v.corner.y * c
+    ) * v.params.x;
+
+    float3 worldPos = v.centerPos + uCamRight * rotated.x + uCamUp * rotated.y;
+    o.clipPos = mul(uViewProj, float4(worldPos, 1.0f));
+
+    float frame = floor(v.params.z);
+    float col = fmod(frame, max(uAtlasGrid.x, 1.0f));
+    float row = floor(frame / max(uAtlasGrid.x, 1.0f));
+    float2 baseUv = v.corner + float2(0.5f, 0.5f);
+    o.uv = (float2(col, row) + baseUv) / max(uAtlasGrid, float2(1.0f, 1.0f));
+
+    half alphaFade = (half)saturate(sin(v.params.w * 3.14159f));
+    o.color = half4(v.color.rgb, v.color.a * alphaFade);
+    return o;
+}
