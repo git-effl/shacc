@@ -1,0 +1,20 @@
+struct PS_IN {
+    float2 uv0      : TEXCOORD0;
+    float2 uv1      : TEXCOORD1;
+    float3 reflectV : TEXCOORD2;
+    half4  tint     : COLOR0;
+};
+
+uniform sampler2D uDiffuseMap  : TEXUNIT0;
+uniform sampler2D uLightMap    : TEXUNIT1;
+uniform samplerCUBE uEnvCube   : TEXUNIT2;
+uniform float uEnvMix;
+
+float4 main(PS_IN inp) : COLOR {
+    float4 diff = tex2D(uDiffuseMap, inp.uv0);
+    float4 lmap = tex2Dbias(uLightMap, float4(inp.uv1, 0.0f, -0.5f));
+    float4 env  = texCUBE(uEnvCube, normalize(inp.reflectV));
+    float3 lit  = diff.rgb * lmap.rgb * inp.tint.rgb;
+    float3 res  = lerp(lit, env.rgb, saturate(uEnvMix));
+    return float4(res, diff.a * inp.tint.a);
+}

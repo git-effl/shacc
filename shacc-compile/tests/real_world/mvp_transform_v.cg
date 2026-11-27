@@ -1,0 +1,36 @@
+#define BONE_COUNT 2
+
+struct VS_IN {
+    float3 pos     : POSITION;
+    float3 normal  : NORMAL;
+    float2 uv      : TEXCOORD0;
+    float2 weights : BLENDWEIGHT;
+    float2 indices : BLENDINDICES;
+};
+
+struct VS_OUT {
+    float4 clipPos : POSITION;
+    float3 worldN  : TEXCOORD0;
+    float2 uv      : TEXCOORD1;
+    float4 color   : COLOR0;
+};
+
+uniform float4x4 uViewProj;
+uniform float4x4 uBones[4];
+uniform float3x3 uNormalMat;
+uniform float3 uLightDir;
+
+VS_OUT main(VS_IN v) {
+    VS_OUT o;
+    float4 skinned = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    for (int i = 0; i < BONE_COUNT; ++i) {
+        float w = (i == 0) ? v.weights.x : v.weights.y;
+        skinned += mul(uBones[i], float4(v.pos, 1.0f)) * w;
+    }
+    o.clipPos = mul(uViewProj, skinned);
+    o.worldN = normalize(mul(uNormalMat, v.normal));
+    o.uv = v.uv;
+    float ndotl = saturate(dot(o.worldN, normalize(uLightDir)));
+    o.color = float4(ndotl, ndotl, ndotl, 1.0f);
+    return o;
+}

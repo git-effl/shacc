@@ -1,0 +1,286 @@
+// Vita3K emulator project / shacc-compile clean-room port
+// Copyright (C) 2026 Vita3K team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct SceGxmProgram SceGxmProgram;
+typedef struct SceShaccCgParameterImpl *SceShaccCgParameter;
+
+typedef enum SceShaccCgTargetProfile {
+    SCE_SHACCCG_PROFILE_SR = 0,
+    SCE_SHACCCG_PROFILE_VP = 1,
+    SCE_SHACCCG_PROFILE_FP = 2
+} SceShaccCgTargetProfile;
+
+typedef enum SceShaccCgTargetVersion {
+    SCE_SHACCCG_TRGVER_DEFAULT = 0,
+    SCE_SHACCCG_TRGVER_VP4_0 = 1,
+    SCE_SHACCCG_TRGVER_FP4_0 = 2
+} SceShaccCgTargetVersion;
+
+typedef enum SceShaccCgDiagnosticLevel {
+    SCE_SHACCCG_DIAGNOSTIC_LEVEL_INFO = 0,
+    SCE_SHACCCG_DIAGNOSTIC_LEVEL_WARNING = 1,
+    SCE_SHACCCG_DIAGNOSTIC_LEVEL_ERROR = 2
+} SceShaccCgDiagnosticLevel;
+
+typedef enum SceShaccCgLocale {
+    SCE_SHACCCG_ENGLISH = 0,
+    SCE_SHACCCG_JAPANESE = 1
+} SceShaccCgLocale;
+
+typedef enum SceShaccCgCallbackDefaults {
+    SCE_SHACCCG_TRIVIAL = 0,
+    SCE_SHACCCG_SYSTEM = 1
+} SceShaccCgCallbackDefaults;
+
+typedef enum SceShaccCgParameterClass {
+    SCE_SHACCCG_PARAMETER_CLASS_SCALAR = 0,
+    SCE_SHACCCG_PARAMETER_CLASS_VECTOR = 1,
+    SCE_SHACCCG_PARAMETER_CLASS_MATRIX = 2,
+    SCE_SHACCCG_PARAMETER_CLASS_STRUCT = 3,
+    SCE_SHACCCG_PARAMETER_CLASS_ARRAY = 4,
+    SCE_SHACCCG_PARAMETER_CLASS_SAMPLER = 5,
+    SCE_SHACCCG_PARAMETER_CLASS_OBJECT = 6,
+    SCE_SHACCCG_PARAMETER_CLASS_UNIFORMBLOCK = 7
+} SceShaccCgParameterClass;
+
+typedef enum SceShaccCgParameterBaseType {
+    SCE_SHACCCG_BASE_TYPE_UNKNOWN = 0,
+    SCE_SHACCCG_BASE_TYPE_VOID = 1,
+    SCE_SHACCCG_BASE_TYPE_FLOAT = 2,
+    SCE_SHACCCG_BASE_TYPE_HALF = 3,
+    SCE_SHACCCG_BASE_TYPE_FIXED = 4,
+    SCE_SHACCCG_BASE_TYPE_INT = 5,
+    SCE_SHACCCG_BASE_TYPE_UINT = 6,
+    SCE_SHACCCG_BASE_TYPE_SHORT = 7,
+    SCE_SHACCCG_BASE_TYPE_USHORT = 8,
+    SCE_SHACCCG_BASE_TYPE_CHAR = 9,
+    SCE_SHACCCG_BASE_TYPE_UCHAR = 10,
+    SCE_SHACCCG_BASE_TYPE_BOOL = 11,
+    SCE_SHACCCG_BASE_TYPE_SAMPLER1D = 12,
+    SCE_SHACCCG_BASE_TYPE_SAMPLER2D = 13,
+    SCE_SHACCCG_BASE_TYPE_SAMPLER3D = 14,
+    SCE_SHACCCG_BASE_TYPE_SAMPLERCUBE = 15,
+    SCE_SHACCCG_BASE_TYPE_STRUCT = 16,
+    SCE_SHACCCG_BASE_TYPE_TEXTURE = 17
+} SceShaccCgParameterBaseType;
+
+typedef enum SceShaccCgParameterDirection {
+    SCE_SHACCCG_PARAMETER_DIRECTION_IN = 0,
+    SCE_SHACCCG_PARAMETER_DIRECTION_OUT = 1,
+    SCE_SHACCCG_PARAMETER_DIRECTION_INOUT = 2
+} SceShaccCgParameterDirection;
+
+typedef enum SceShaccCgParameterVariability {
+    SCE_SHACCCG_PARAMETER_VARIABILITY_UNIFORM = 0,
+    SCE_SHACCCG_PARAMETER_VARIABILITY_VARYING = 1,
+    SCE_SHACCCG_PARAMETER_VARIABILITY_LITERAL = 2
+} SceShaccCgParameterVariability;
+
+typedef enum SceShaccCgParameterMemoryLayout {
+    SCE_SHACCCG_PARAMETER_MEMLAYOUT_GENERIC = 0,
+    SCE_SHACCCG_PARAMETER_MEMLAYOUT_ROW_MAJOR = 1,
+    SCE_SHACCCG_PARAMETER_MEMLAYOUT_COLUMN_MAJOR = 2
+} SceShaccCgParameterMemoryLayout;
+
+typedef enum SceShaccCgParameterSemantic {
+    SCE_SHACCCG_PARAMETER_SEMANTIC_NONE = 0,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_ATTR = 1,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_BCOL = 2,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_BINORMAL = 3,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_BLENDINDICES = 4,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_BLENDWEIGHT = 5,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_COLOR = 6,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_DIFFUSE = 7,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_FOGCOORD = 8,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_NORMAL = 9,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_POINTSIZE = 10,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_POSITION = 11,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_SPECULAR = 12,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_TANGENT = 13,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_TEXCOORD = 14,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_INDEX = 15,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_INSTANCE = 16,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_WPOS = 17,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_VPOS = 18,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_DEPTH = 19,
+    SCE_SHACCCG_PARAMETER_SEMANTIC_FOG = 20
+} SceShaccCgParameterSemantic;
+
+typedef enum SceShaccCgSamplerQueryPrecision {
+    SCE_SHACCCG_SAMPLER_PRECISION_F32 = 0,
+    SCE_SHACCCG_SAMPLER_PRECISION_F16 = 1,
+    SCE_SHACCCG_SAMPLER_PRECISION_FIXED10 = 2,
+    SCE_SHACCCG_SAMPLER_PRECISION_U8 = 3,
+    SCE_SHACCCG_SAMPLER_PRECISION_S8 = 4
+} SceShaccCgSamplerQueryPrecision;
+
+typedef struct SceShaccCgSourceFile {
+    const char *fileName;
+    const char *text;
+    uint32_t size;
+} SceShaccCgSourceFile;
+
+typedef struct SceShaccCgSourceLocation {
+    const char *fileName;
+    uint32_t lineNumber;
+    uint32_t columnNumber;
+} SceShaccCgSourceLocation;
+
+typedef struct SceShaccCgDiagnosticMessage {
+    SceShaccCgDiagnosticLevel level;
+    uint32_t code;
+    const SceShaccCgSourceLocation *location;
+    const char *message;
+} SceShaccCgDiagnosticMessage;
+
+typedef SceShaccCgSourceFile *(*SceShaccCgOpenFileCallback)(
+    const char *fileName,
+    const SceShaccCgSourceLocation *includedFrom,
+    const struct SceShaccCgCompileOptions *compileOptions,
+    const char **errorString);
+
+typedef void (*SceShaccCgReleaseFileCallback)(
+    const SceShaccCgSourceFile *file,
+    const struct SceShaccCgCompileOptions *compileOptions);
+
+typedef const char *(*SceShaccCgLocateFileCallback)(
+    const char *fileName,
+    const SceShaccCgSourceLocation *includedFrom,
+    uint32_t searchPathCount,
+    const char *const *searchPaths,
+    const struct SceShaccCgCompileOptions *compileOptions,
+    const char **errorString);
+
+typedef int32_t (*SceShaccCgFileDateCallback)(
+    const SceShaccCgSourceFile *file,
+    const SceShaccCgSourceLocation *includedFrom,
+    uint64_t *timeLastModified,
+    const struct SceShaccCgCompileOptions *compileOptions,
+    const char **errorString);
+
+typedef struct SceShaccCgCallbackList {
+    SceShaccCgOpenFileCallback openFile;
+    SceShaccCgReleaseFileCallback releaseFile;
+    SceShaccCgLocateFileCallback locateFile;
+    SceShaccCgFileDateCallback fileDate;
+    void *userData;
+} SceShaccCgCallbackList;
+
+typedef struct SceShaccCgCompileOptions {
+    const char *mainSourceFile;
+    SceShaccCgTargetProfile targetProfile;
+    const char *entryFunctionName;
+    uint32_t searchPathCount;
+    const char *const *searchPaths;
+    uint32_t macroDefinitionCount;
+    const char *const *macroDefinitions;
+    uint32_t includeFileCount;
+    const char *const *includeFiles;
+    int32_t suppressWarnings;
+    int32_t suppressAllWarnings;
+    uint32_t warningsAsErrorsCount;
+    const uint32_t *warningsAsErrors;
+    int32_t warnAsError;
+    int32_t optimizationLevel;
+    int32_t debugInformation;
+    int32_t pedantic;
+    int32_t pedanticError;
+    int32_t useFx;
+    int32_t noStdlib;
+    int32_t performanceWarnings;
+    int32_t fieldDebugInfo;
+    int32_t useFastmath;
+    int32_t useFastprecision;
+    int32_t useFastint;
+    SceShaccCgTargetVersion targetVersion;
+    SceShaccCgLocale locale;
+    int32_t allowLongCycles;
+    int32_t positionInvariant;
+    int32_t wvpInvariant;
+    int32_t deprecatedNoWarn;
+    int32_t maxRegisterCount;
+} SceShaccCgCompileOptions;
+
+typedef struct SceShaccCgCompileOutput {
+    const uint8_t *programData;
+    uint32_t programSize;
+    uint32_t diagnosticCount;
+    const SceShaccCgDiagnosticMessage *diagnostics;
+    void *internalData;
+} SceShaccCgCompileOutput;
+
+typedef void *(*SceShaccCgAllocFunc)(void *userData, size_t size);
+typedef void (*SceShaccCgFreeFunc)(void *userData, void *ptr);
+
+/* Allocator & Initialization */
+int32_t sceShaccCgSetDefaultAllocator(SceShaccCgAllocFunc allocFunc, SceShaccCgFreeFunc freeFunc);
+int32_t sceShaccCgInitializeCompileOptions(SceShaccCgCompileOptions *options);
+int32_t sceShaccCgInitializeCallbackList(SceShaccCgCallbackList *callbacks, SceShaccCgCallbackDefaults defaults);
+int32_t sceShaccCgInitializeCompiler(void);
+void sceShaccCgReleaseCompiler(void);
+int32_t sceShaccCgSetDefaultOptions(SceShaccCgCompileOptions *options);
+
+/* Compilation & Lifetime */
+const SceShaccCgCompileOutput *sceShaccCgCompileProgram(
+    const SceShaccCgCompileOptions *options,
+    const SceShaccCgCallbackList *callbacks,
+    int32_t unk);
+void sceShaccCgDestroyCompileOutput(const SceShaccCgCompileOutput *output);
+
+/* Reflection & Parameter Inspection */
+SceShaccCgParameter sceShaccCgGetFirstParameter(const SceShaccCgCompileOutput *output);
+SceShaccCgParameter sceShaccCgGetNextParameter(SceShaccCgParameter param);
+SceShaccCgParameter sceShaccCgGetParameterByName(const SceShaccCgCompileOutput *output, const char *name);
+SceShaccCgParameter sceShaccCgGetFirstStructParameter(SceShaccCgParameter param);
+SceShaccCgParameter sceShaccCgGetFirstUniformBlockParameter(SceShaccCgParameter param);
+SceShaccCgParameter sceShaccCgGetArrayParameter(SceShaccCgParameter param, uint32_t index);
+SceShaccCgParameter sceShaccCgGetRowParameter(SceShaccCgParameter param, uint32_t index);
+
+const char *sceShaccCgGetParameterName(SceShaccCgParameter param);
+SceShaccCgParameterClass sceShaccCgGetParameterClass(SceShaccCgParameter param);
+SceShaccCgParameterBaseType sceShaccCgGetParameterBaseType(SceShaccCgParameter param);
+SceShaccCgParameterDirection sceShaccCgGetParameterDirection(SceShaccCgParameter param);
+SceShaccCgParameterVariability sceShaccCgGetParameterVariability(SceShaccCgParameter param);
+SceShaccCgParameterMemoryLayout sceShaccCgGetParameterMemoryLayout(SceShaccCgParameter param);
+SceShaccCgParameterSemantic sceShaccCgGetParameterSemantic(SceShaccCgParameter param, uint32_t *semanticIndex);
+
+uint32_t sceShaccCgGetParameterVectorWidth(SceShaccCgParameter param);
+uint32_t sceShaccCgGetParameterRows(SceShaccCgParameter param);
+uint32_t sceShaccCgGetParameterColumns(SceShaccCgParameter param);
+uint32_t sceShaccCgGetArraySize(SceShaccCgParameter param);
+uint32_t sceShaccCgGetParameterResourceIndex(SceShaccCgParameter param);
+uint32_t sceShaccCgGetParameterBufferIndex(SceShaccCgParameter param);
+const char *sceShaccCgGetParameterUserType(SceShaccCgParameter param);
+int32_t sceShaccCgIsParameterReferenced(SceShaccCgParameter param);
+int32_t sceShaccCgIsParameterRegFormat(SceShaccCgParameter param);
+
+uint32_t sceShaccCgGetSamplerQueryFormatPrecisionCount(SceShaccCgParameter param);
+SceShaccCgSamplerQueryPrecision sceShaccCgGetSamplerQueryFormatPrecision(SceShaccCgParameter param, uint32_t index);
+uint32_t sceShaccCgGetSamplerQueryFormatWidth(SceShaccCgParameter param, uint32_t index);
+
+#ifdef __cplusplus
+}
+#endif

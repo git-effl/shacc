@@ -1,0 +1,30 @@
+struct PS_IN {
+    float3 worldN  : TEXCOORD0;
+    float3 viewDir : TEXCOORD1;
+    float2 uv      : TEXCOORD2;
+    half4  vertCol : COLOR0;
+};
+
+uniform sampler2D uAlbedoTex : TEXUNIT0;
+uniform float3 uLightDirs[2];
+uniform half3 uLightCols[2];
+uniform half3 uAmbient;
+uniform float uShininess;
+
+half4 main(PS_IN inp) : COLOR {
+    half4 base = (half4)tex2D(uAlbedoTex, inp.uv) * inp.vertCol;
+    float3 N = normalize(inp.worldN);
+    float3 V = normalize(inp.viewDir);
+    half3 accum = uAmbient;
+
+    for (int i = 0; i < 2; ++i) {
+        float3 L = normalize(uLightDirs[i]);
+        float diff = max(dot(N, L), 0.0f);
+        float3 R = reflect(-L, N);
+        float spec = pow(max(dot(R, V), 0.0f), uShininess);
+        accum += uLightCols[i] * (half)(diff + spec * 0.5f);
+    }
+
+    half3 finalRgb = clamp(base.rgb * accum, half3(0.0h, 0.0h, 0.0h), half3(1.0h, 1.0h, 1.0h));
+    return half4(finalRgb, base.a);
+}

@@ -1,0 +1,16 @@
+struct PS_IN {
+    float2 uv  : TEXCOORD0;
+    half4  col : COLOR0;
+};
+
+uniform sampler2D uSpriteTex : TEXUNIT0;
+uniform float uAlphaCutoff;
+
+fixed4 main(PS_IN inp) : COLOR {
+    half4 tex = (half4)tex2D(uSpriteTex, inp.uv);
+    clip(tex.a - uAlphaCutoff);
+    if (inp.col.a < 0.01h) {
+        discard;
+    }
+    return (fixed4)saturate(tex * inp.col);
+}
