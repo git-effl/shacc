@@ -101,7 +101,7 @@ if(SHACC_BUILD_SUPRX)
     )
 
     set_target_properties(libshacccg PROPERTIES
-        LINK_FLAGS "-Wl,-q -Wl,--gc-sections"
+        LINK_FLAGS "-nostartfiles -Wl,-q"
     )
 
     vita_create_self(libshacccg.suprx libshacccg
