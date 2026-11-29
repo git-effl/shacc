@@ -12,14 +12,7 @@ CORE_SRCS = \
 	src/backend/gxp_builder.cpp \
 	src/abi/shacccg_api.cpp
 
-REF_SRCS = \
-	ref_vita3k/gxm/src/attributes.cpp \
-	ref_vita3k/gxm/src/color.cpp \
-	ref_vita3k/gxm/src/gxp.cpp \
-	ref_vita3k/gxm/src/stream.cpp \
-	ref_vita3k/gxm/src/textures.cpp \
-	ref_vita3k/gxm/src/transfer.cpp \
-	ref_vita3k/shader/src/usse_disasm.cpp
+REF_SRCS =
 
 CLI_SRCS = src/cli/main.cpp
 
@@ -39,11 +32,11 @@ build/%.o: %.cpp
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
 
 test: $(TARGET)
-	./$(TARGET) -vp -e main --disasm -o build/vitagl_2d_ui.gxp tests/real_world/vitagl_2d_ui.cg
-	./$(TARGET) -vp -e main --disasm -o build/mvp_transform_v.gxp tests/real_world/mvp_transform_v.cg
-	./$(TARGET) -fp -e main --disasm -o build/phong_lighting_f.gxp tests/real_world/phong_lighting_f.cg
-	./$(TARGET) -fp -e main --disasm -o build/multitex_lightmap_f.gxp tests/real_world/multitex_lightmap_f.cg
-	./$(TARGET) -fp -e main --disasm -o build/alpha_cutout_f.gxp tests/real_world/alpha_cutout_f.cg
+	./$(TARGET) -vs -entry main -o build/vitagl_2d_ui.gxp tests/real_world/vitagl_2d_ui.cg
+	./$(TARGET) -vs -entry main -o build/mvp_transform_v.gxp tests/real_world/mvp_transform_v.cg
+	./$(TARGET) -fs -entry main -o build/phong_lighting_f.gxp tests/real_world/phong_lighting_f.cg
+	./$(TARGET) -fs -entry main -o build/multitex_lightmap_f.gxp tests/real_world/multitex_lightmap_f.cg
+	./$(TARGET) -fs -entry main -o build/alpha_cutout_f.gxp tests/real_world/alpha_cutout_f.cg
 
 clean:
 	rm -rf build

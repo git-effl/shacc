@@ -22,31 +22,44 @@
 
 extern "C" {
 
-void *__dso_handle = nullptr;
+// Cap newlib PRX heap so libshacccg.suprx does not reserve all free Vita user RAM.
+int _newlib_heap_size_user = 8 * 1024 * 1024;
 
-void _init(void) {}
-void _fini(void) {}
-void _free_vita_newlib(void) {}
-
+extern void _init_vita_newlib(void);
+extern void _free_vita_newlib(void);
 extern void __libc_init_array(void);
 extern void __libc_fini_array(void);
 
-void _start() __attribute__((weak, alias("module_start")));
+static bool s_module_initialized = false;
 
 int module_start(SceSize argc, const void *args) {
     (void)argc;
     (void)args;
-    __libc_init_array();
-    sceShaccCgInitializeCompiler();
+    if (!s_module_initialized) {
+        s_module_initialized = true;
+        _init_vita_newlib();
+        __libc_init_array();
+        sceShaccCgInitializeCompiler();
+    }
     return SCE_KERNEL_START_SUCCESS;
 }
 
 int module_stop(SceSize argc, const void *args) {
     (void)argc;
     (void)args;
-    sceShaccCgReleaseCompiler();
-    __libc_fini_array();
+    if (s_module_initialized) {
+        s_module_initialized = false;
+        sceShaccCgReleaseCompiler();
+        __libc_fini_array();
+        _free_vita_newlib();
+    }
     return SCE_KERNEL_STOP_SUCCESS;
+}
+
+int main(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    return 0;
 }
 
 } // extern "C"

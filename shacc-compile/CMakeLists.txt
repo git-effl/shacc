@@ -92,16 +92,15 @@ if(SHACC_BUILD_SUPRX)
     )
 
     target_link_libraries(libshacccg PRIVATE
+        stdc++
+        m
         SceLibKernel_stub
         SceSysmem_stub
         SceKernelThreadMgr_stub
-        stdc++
-        m
-        gcc
     )
 
     set_target_properties(libshacccg PROPERTIES
-        LINK_FLAGS "-nostartfiles -Wl,-q"
+        LINK_FLAGS "-Wl,-q"
     )
 
     vita_create_self(libshacccg.suprx libshacccg

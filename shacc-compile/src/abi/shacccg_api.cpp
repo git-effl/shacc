@@ -169,19 +169,27 @@ const char *default_locate_file(
         }
     }
     if (searchPaths) {
+        size_t fname_len = std::strlen(fileName);
         for (uint32_t i = 0; i < searchPathCount; ++i) {
             if (!searchPaths[i]) {
                 continue;
             }
-            static thread_local std::string candidate;
-            candidate = searchPaths[i];
-            if (!candidate.empty() && candidate.back() != '/' && candidate.back() != '\\') {
-                candidate.push_back('/');
+            static char resolved_buf[1024];
+            size_t dir_len = std::strlen(searchPaths[i]);
+            bool need_slash = (dir_len > 0 && searchPaths[i][dir_len - 1] != '/' && searchPaths[i][dir_len - 1] != '\\');
+            size_t total_len = dir_len + (need_slash ? 1u : 0u) + fname_len;
+            if (total_len + 1 > sizeof(resolved_buf)) {
+                continue;
             }
-            candidate += fileName;
-            std::ifstream test(candidate, std::ios::binary);
+            std::memcpy(resolved_buf, searchPaths[i], dir_len);
+            size_t pos = dir_len;
+            if (need_slash) {
+                resolved_buf[pos++] = '/';
+            }
+            std::memcpy(resolved_buf + pos, fileName, fname_len + 1);
+            std::ifstream test(resolved_buf, std::ios::binary);
             if (test.good()) {
-                return candidate.c_str();
+                return resolved_buf;
             }
         }
     }
