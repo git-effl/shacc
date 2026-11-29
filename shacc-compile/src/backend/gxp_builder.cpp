@@ -19,6 +19,7 @@
 
 #include <util/types.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <string>
@@ -80,7 +81,7 @@ uint32_t encode_frag_attr_info(SceShaccCgParameterSemantic sem, uint32_t idx) {
     case SCE_SHACCCG_PARAMETER_SEMANTIC_VPOS:
         return 0xFu | (0xDu << 12);
     default:
-        return 0xFu | ((idx & 0xFu) << 12);
+        return 0xF00Fu;
     }
 }
 
@@ -232,8 +233,11 @@ std::vector<uint8_t> GxpBuilder::build(
 
         uint32_t vo1 = 0;
         uint32_t vo2 = 0;
+        uint32_t pack_fmt = 0;
         for (const auto &ov : ir.outputs) {
-            if (ov.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_COLOR) {
+            if (ov.is_clip) {
+                vo1 |= (1u << (ov.clip_index & 7u));
+            } else if (ov.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_COLOR) {
                 vo1 |= (ov.semantic_index == 0) ? 0x800u : 0x400u;
             } else if (ov.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_FOGCOORD ||
                        ov.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_FOG) {
@@ -243,10 +247,14 @@ std::vector<uint8_t> GxpBuilder::build(
             } else if (ov.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_TEXCOORD && ov.semantic_index < 10) {
                 uint32_t comp_bits = std::min<uint32_t>(ov.comp_count, 4u);
                 vo2 |= (comp_bits << (ov.semantic_index * 3u));
+                if (ov.prec == frontend::Precision::Float16) {
+                    pack_fmt |= (1u << ov.semantic_index);
+                }
             }
         }
         vv.vertex_outputs1 = vo1;
         vv.vertex_outputs2 = vo2;
+        vv.texcoord_pack_format = pack_fmt;
         w.append(vv);
     } else {
         vv.output_param_type = (ir.uses_depth && !ir.uses_frag_color)
@@ -254,6 +262,13 @@ std::vector<uint8_t> GxpBuilder::build(
                                    : SCE_GXM_PARAMETER_TYPE_F16;
         vv.output_comp_count = ir.outputs.empty() ? 4 : ir.outputs[0].comp_count;
         vv.varyings_count = static_cast<uint16_t>(ir.inputs.size());
+        uint32_t frag_pack_fmt = 0;
+        for (const auto &in : ir.inputs) {
+            if (in.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_TEXCOORD && in.semantic_index < 10 && in.is_half) {
+                frag_pack_fmt |= (1u << in.semantic_index);
+            }
+        }
+        vv.texcoord_pack_format = frag_pack_fmt;
         const size_t vv_pos = w.append(vv);
         if (!ir.inputs.empty()) {
             const size_t desc_pos = w.pos();
@@ -261,8 +276,15 @@ std::vector<uint8_t> GxpBuilder::build(
             w.patch_u32(vv_pos + offsetof(SceGxmProgramVertexVaryings, vertex_outputs1), rel_to_vo1);
             for (const auto &in : ir.inputs) {
                 SceGxmProgramAttributeDescriptor desc{};
-                desc.attribute_info = encode_frag_attr_info(in.semantic, in.semantic_index);
-                desc.resource_index = in.resource_index;
+                if (in.is_sprite_coord) {
+                    desc.attribute_info = 0x40000400u;
+                    desc.resource_index = 0u;
+                } else {
+                    desc.attribute_info = encode_frag_attr_info(in.semantic, in.semantic_index);
+                    desc.resource_index = (in.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_TEXCOORD)
+                                              ? (in.semantic_index & 0xFu)
+                                              : 0u;
+                }
                 desc.size = in.comp_count;
                 desc.component_info = (static_cast<uint32_t>(map_param_type(in.prec)) & 0xFu) |
                                       ((static_cast<uint32_t>(in.comp_count) & 0xFu) << 4);

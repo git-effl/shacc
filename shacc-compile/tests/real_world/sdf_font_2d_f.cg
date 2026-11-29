@@ -1,0 +1,37 @@
+// Vita3K emulator project / shacc-compile clean-room test suite
+// Copyright (C) 2026 Vita3K team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+uniform sampler2D uFontAtlas : TEXUNIT0;
+uniform float4 uSdfParams;   // x = threshold, y = smoothing, z = outlineWidth, w = shadowBias
+uniform float4 uOutlineCol;  // rgb = outline color, a = opacity
+
+float4 main(half2 uv : TEXCOORD0, half4 fillCol : COLOR0) : COLOR0 {
+    float dist = tex2D(uFontAtlas, (float2)uv).a;
+    float edge = uSdfParams.x;
+    float soft = max(uSdfParams.y, 0.005f);
+
+    float fill_alpha = smoothstep(edge - soft, edge + soft, dist);
+    float outline_edge = max(edge - uSdfParams.z, 0.01f);
+    float outline_alpha = smoothstep(outline_edge - soft, outline_edge + soft, dist);
+
+    float3 rgb = lerp(uOutlineCol.rgb, (float3)fillCol.rgb, fill_alpha);
+    float alpha = max(fill_alpha * (float)fillCol.a, outline_alpha * uOutlineCol.a);
+    if (alpha < 0.01f) {
+        discard;
+    }
+    return float4(rgb, alpha);
+}

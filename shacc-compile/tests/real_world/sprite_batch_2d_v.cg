@@ -1,0 +1,46 @@
+// Vita3K emulator project / shacc-compile clean-room test suite
+// Copyright (C) 2026 Vita3K team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+struct SpriteIn {
+    float2 corner   : POSITION;
+    float2 uv       : TEXCOORD0;
+    float4 rect     : TEXCOORD1; // xy = center, zw = half-size
+    float4 atlasUv  : TEXCOORD2; // xy = uv offset, zw = uv scale
+    float2 rotCosSin: TEXCOORD3; // x = cos(theta), y = sin(theta)
+    half4  tint     : COLOR0;
+};
+
+struct SpriteOut {
+    float4 pos  : POSITION;
+    half2  uv   : TEXCOORD0_HALF;
+    half4  tint : COLOR0;
+};
+
+uniform float4x4 uOrthoProj;
+
+SpriteOut main(SpriteIn v) {
+    SpriteOut o;
+    float2 scaled = v.corner * v.rect.zw;
+    float2 rotated;
+    rotated.x = scaled.x * v.rotCosSin.x - scaled.y * v.rotCosSin.y;
+    rotated.y = scaled.x * v.rotCosSin.y + scaled.y * v.rotCosSin.x;
+    float2 screen_pos = v.rect.xy + rotated;
+    o.pos = mul(uOrthoProj, float4(screen_pos, 0.0f, 1.0f));
+    o.uv = (half2)(v.atlasUv.xy + v.uv * v.atlasUv.zw);
+    o.tint = v.tint;
+    return o;
+}

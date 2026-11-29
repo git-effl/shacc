@@ -276,6 +276,12 @@ const HTML = `<!DOCTYPE html>
     <label>Preset:
       <select id="preset">
         <option value="pbr_metallic_roughness_f.cg">PBR Metallic-Roughness (GGX Fragment)</option>
+        <option value="vitagl_ffp_sprite_v.cg">VitaGL FFP Lights &amp; Clip (Vertex)</option>
+        <option value="vitagl_ffp_sprite_f.cg">VitaGL FFP Sampler Array (Fragment)</option>
+        <option value="sprite_batch_2d_v.cg">2D Sprite Batch Atlas (Vertex)</option>
+        <option value="sdf_font_2d_f.cg">2D SDF Smoothstep Font (Fragment)</option>
+        <option value="gaussian_blur_2d_f.cg">2D Separable Gaussian Blur (Fragment)</option>
+        <option value="crt_scanline_2d_f.cg">2D CRT Scanline &amp; Curvature (Fragment)</option>
         <option value="normal_map_tangent_v.cg">TBN Normal Mapping (Vertex)</option>
         <option value="shadow_pcf_f.cg">4-Tap PCF Shadow Map (Fragment)</option>
         <option value="water_refraction_f.cg">Water Refraction &amp; Fresnel (Fragment)</option>

@@ -1,0 +1,32 @@
+// Vita3K emulator project / shacc-compile clean-room test suite
+// Copyright (C) 2026 Vita3K team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+uniform sampler2D uSourceTex : TEXUNIT0;
+uniform float4 uStepOffset; // xy = texel direction * radius, z = brightness, w = unused
+
+static const float kGaussWeights[3] = { 0.38774f, 0.24477f, 0.06136f };
+
+float4 main(float2 uv : TEXCOORD0) : COLOR0 {
+    float4 sum = tex2D(uSourceTex, uv) * kGaussWeights[0];
+    for (int i = 1; i < 3; ++i) {
+        float2 ofs = uStepOffset.xy * (float)i;
+        sum += tex2D(uSourceTex, uv + ofs) * kGaussWeights[i];
+        sum += tex2D(uSourceTex, uv - ofs) * kGaussWeights[i];
+    }
+    sum.rgb *= uStepOffset.z;
+    return sum;
+}

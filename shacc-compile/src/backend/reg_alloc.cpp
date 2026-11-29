@@ -18,27 +18,355 @@
 #include "reg_alloc.h"
 
 #include <algorithm>
+#include <cstring>
 #include <unordered_map>
 
 namespace shacc::backend {
 
 using namespace shader::usse;
 
+namespace {
+
+inline bool is_pure_def(frontend::IrOp op) {
+    switch (op) {
+    case frontend::IrOp::StoreOutput:
+    case frontend::IrOp::Discard:
+    case frontend::IrOp::Label:
+    case frontend::IrOp::Jump:
+    case frontend::IrOp::BranchIfZero:
+    case frontend::IrOp::End:
+        return false;
+    default:
+        return true;
+    }
+}
+
+inline bool has_dst(frontend::IrOp op) {
+    return is_pure_def(op);
+}
+
+inline void get_uses(const frontend::IrInstr &ins, uint32_t (&out_srcs)[3], uint32_t &out_count) {
+    out_count = 0;
+    switch (ins.op) {
+    case frontend::IrOp::LoadConst:
+    case frontend::IrOp::LoadInput:
+    case frontend::IrOp::LoadUniform:
+    case frontend::IrOp::Discard:
+    case frontend::IrOp::Label:
+    case frontend::IrOp::Jump:
+    case frontend::IrOp::End:
+        break;
+    case frontend::IrOp::StoreOutput:
+    case frontend::IrOp::BranchIfZero:
+    case frontend::IrOp::Mov:
+    case frontend::IrOp::Neg:
+    case frontend::IrOp::Abs:
+    case frontend::IrOp::Floor:
+    case frontend::IrOp::Frac:
+    case frontend::IrOp::Trunc:
+    case frontend::IrOp::Round:
+    case frontend::IrOp::Sign:
+    case frontend::IrOp::Sqrt:
+    case frontend::IrOp::Rsq:
+    case frontend::IrOp::Rcp:
+    case frontend::IrOp::Sin:
+    case frontend::IrOp::Cos:
+    case frontend::IrOp::Exp2:
+    case frontend::IrOp::Log2:
+    case frontend::IrOp::Ddx:
+    case frontend::IrOp::Ddy:
+    case frontend::IrOp::BitNot:
+    case frontend::IrOp::Tex1D:
+    case frontend::IrOp::Tex2D:
+    case frontend::IrOp::Tex3D:
+    case frontend::IrOp::TexCube:
+        out_srcs[0] = ins.src0;
+        out_count = 1;
+        break;
+    case frontend::IrOp::Mad:
+    case frontend::IrOp::Select:
+        out_srcs[0] = ins.src0;
+        out_srcs[1] = ins.src1;
+        out_srcs[2] = ins.src2;
+        out_count = 3;
+        break;
+    default:
+        out_srcs[0] = ins.src0;
+        out_srcs[1] = ins.src1;
+        out_count = 2;
+        break;
+    }
+}
+
+inline void replace_src_vreg(frontend::IrInstr &ins, uint32_t old_v, uint32_t new_v) {
+    uint32_t srcs[3] = {0, 0, 0};
+    uint32_t scount = 0;
+    get_uses(ins, srcs, scount);
+    if (scount >= 1 && ins.src0 == old_v) ins.src0 = new_v;
+    if (scount >= 2 && ins.src1 == old_v) ins.src1 = new_v;
+    if (scount >= 3 && ins.src2 == old_v) ins.src2 = new_v;
+}
+
+inline bool is_identity_mov(const frontend::IrInstr &ins) {
+    if (ins.op != frontend::IrOp::Mov) {
+        return false;
+    }
+    const uint8_t count = std::min<uint8_t>(std::max<uint8_t>(ins.comp_count, 1), 4);
+    const uint8_t width_mask = static_cast<uint8_t>((1u << count) - 1u);
+    if ((ins.dst_mask & width_mask) != width_mask) {
+        return false;
+    }
+    for (uint8_t c = 0; c < count; ++c) {
+        if ((ins.swizzle0[c] & 3u) != c) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void optimize_ir(frontend::IrModule &ir) {
+    if (ir.num_vregs == 0 || ir.instrs.empty()) {
+        return;
+    }
+
+    auto recompute_def_use = [&](std::vector<uint32_t> &def_count,
+                                 std::vector<uint32_t> &use_count,
+                                 std::vector<uint32_t> &def_idx,
+                                 std::vector<uint32_t> &bb_id) {
+        def_count.assign(ir.num_vregs, 0);
+        use_count.assign(ir.num_vregs, 0);
+        def_idx.assign(ir.num_vregs, UINT32_MAX);
+        bb_id.assign(ir.instrs.size(), 0);
+        uint32_t cur_bb = 0;
+        for (size_t i = 0; i < ir.instrs.size(); ++i) {
+            const auto &ins = ir.instrs[i];
+            if (ins.op == frontend::IrOp::Label) {
+                ++cur_bb;
+            }
+            bb_id[i] = cur_bb;
+            if (has_dst(ins.op) && ins.dst < ir.num_vregs) {
+                ++def_count[ins.dst];
+                def_idx[ins.dst] = static_cast<uint32_t>(i);
+            }
+            uint32_t srcs[3] = {0, 0, 0};
+            uint32_t scount = 0;
+            get_uses(ins, srcs, scount);
+            for (uint32_t s = 0; s < scount; ++s) {
+                if (srcs[s] < ir.num_vregs) {
+                    ++use_count[srcs[s]];
+                }
+            }
+            if (ins.op == frontend::IrOp::Jump || ins.op == frontend::IrOp::BranchIfZero || ins.op == frontend::IrOp::Discard) {
+                ++cur_bb;
+            }
+        }
+    };
+
+    std::vector<uint32_t> def_count;
+    std::vector<uint32_t> use_count;
+    std::vector<uint32_t> def_idx;
+    std::vector<uint32_t> bb_id;
+
+    // 1. Entry-block LoadUniform CSE and basic-block LoadConst CSE
+    recompute_def_use(def_count, use_count, def_idx, bb_id);
+    std::unordered_map<uint64_t, uint32_t> uniform_cse;
+    std::unordered_map<uint64_t, uint32_t> const_cse;
+    uint32_t prev_bb = UINT32_MAX;
+    for (size_t i = 0; i < ir.instrs.size(); ++i) {
+        auto &ins = ir.instrs[i];
+        if (bb_id[i] != prev_bb) {
+            const_cse.clear();
+            prev_bb = bb_id[i];
+        }
+        if (ins.op == frontend::IrOp::LoadUniform && bb_id[i] == 0 &&
+            ins.dst < ir.num_vregs && def_count[ins.dst] == 1) {
+            uint64_t key = (static_cast<uint64_t>(ins.imm_index) << 32) |
+                           (static_cast<uint64_t>(ins.imm_offset) << 4) |
+                           static_cast<uint64_t>(ins.comp_count & 0xFu);
+            auto it = uniform_cse.find(key);
+            if (it != uniform_cse.end()) {
+                uint32_t cached = it->second;
+                ins.op = frontend::IrOp::Mov;
+                ins.src0 = cached;
+                ins.dst_mask = static_cast<uint8_t>((1u << std::min<uint8_t>(std::max<uint8_t>(ins.comp_count, 1), 4)) - 1u);
+                for (uint8_t c = 0; c < 4; ++c) ins.swizzle0[c] = c;
+            } else {
+                uniform_cse[key] = ins.dst;
+            }
+        } else if (ins.op == frontend::IrOp::LoadConst &&
+                   ins.dst < ir.num_vregs && def_count[ins.dst] == 1) {
+            uint64_t h = 14695981039346656037ULL;
+            auto mix = [&](uint32_t w) {
+                h ^= w;
+                h *= 1099511628211ULL;
+            };
+            const uint8_t count = std::min<uint8_t>(std::max<uint8_t>(ins.comp_count, 1), 4);
+            mix(count);
+            for (uint8_t c = 0; c < count; ++c) {
+                uint32_t bits = 0;
+                std::memcpy(&bits, &ins.const_vals[c], sizeof(bits));
+                mix(bits);
+            }
+            auto it = const_cse.find(h);
+            if (it != const_cse.end()) {
+                const auto &prev_ins = ir.instrs[def_idx[it->second]];
+                bool exact = (prev_ins.comp_count == ins.comp_count);
+                for (uint8_t c = 0; exact && c < count; ++c) {
+                    if (std::memcmp(&prev_ins.const_vals[c], &ins.const_vals[c], sizeof(float)) != 0) {
+                        exact = false;
+                    }
+                }
+                if (exact) {
+                    ins.op = frontend::IrOp::Mov;
+                    ins.src0 = it->second;
+                    ins.dst_mask = static_cast<uint8_t>((1u << count) - 1u);
+                    for (uint8_t c = 0; c < 4; ++c) ins.swizzle0[c] = c;
+                }
+            } else {
+                const_cse[h] = ins.dst;
+            }
+        }
+    }
+
+    // 2. Identity Mov copy propagation (local same-block single-def SSA and immediate dest folding)
+    for (int pass = 0; pass < 3; ++pass) {
+        recompute_def_use(def_count, use_count, def_idx, bb_id);
+        bool changed = false;
+
+        // Forward single-def SSA copy propagation within same basic block
+        std::vector<uint32_t> alias_of(ir.num_vregs, UINT32_MAX);
+        for (size_t i = 0; i < ir.instrs.size(); ++i) {
+            const auto &ins = ir.instrs[i];
+            if (!is_identity_mov(ins)) {
+                continue;
+            }
+            uint32_t d = ins.dst;
+            uint32_t s = ins.src0;
+            if (d == s || d >= ir.num_vregs || s >= ir.num_vregs) {
+                continue;
+            }
+            while (alias_of[s] != UINT32_MAX && alias_of[s] != s) {
+                s = alias_of[s];
+            }
+            if (def_count[d] == 1 && def_count[s] == 1 &&
+                def_idx[s] < i && bb_id[def_idx[s]] == bb_id[i]) {
+                alias_of[d] = s;
+            }
+        }
+        for (auto &ins : ir.instrs) {
+            uint32_t srcs[3] = {0, 0, 0};
+            uint32_t scount = 0;
+            get_uses(ins, srcs, scount);
+            for (uint32_t s = 0; s < scount; ++s) {
+                uint32_t v = srcs[s];
+                if (v < ir.num_vregs && alias_of[v] != UINT32_MAX) {
+                    replace_src_vreg(ins, v, alias_of[v]);
+                    changed = true;
+                }
+            }
+        }
+
+        // Adjacent destination folding: t = op(...); dst = Mov(t) -> dst = op(...) when t has 1 def & 1 use
+        recompute_def_use(def_count, use_count, def_idx, bb_id);
+        for (size_t i = 0; i + 1 < ir.instrs.size(); ++i) {
+            auto &prod = ir.instrs[i];
+            const auto &mov = ir.instrs[i + 1];
+            if (!has_dst(prod.op) || !is_identity_mov(mov)) {
+                continue;
+            }
+            uint32_t t = prod.dst;
+            uint32_t u = mov.dst;
+            if (t == u || mov.src0 != t || t >= ir.num_vregs || u >= ir.num_vregs) {
+                continue;
+            }
+            if (def_count[t] != 1 || use_count[t] != 1) {
+                continue;
+            }
+            if (prod.comp_count != mov.comp_count) {
+                continue;
+            }
+            uint32_t psrcs[3] = {0, 0, 0};
+            uint32_t psc = 0;
+            get_uses(prod, psrcs, psc);
+            bool u_is_src = false;
+            for (uint32_t k = 0; k < psc; ++k) {
+                if (psrcs[k] == u) {
+                    u_is_src = true;
+                    break;
+                }
+            }
+            if (u_is_src) {
+                continue;
+            }
+            prod.dst = u;
+            ir.instrs[i + 1].src0 = u; // turns into self-mov, removed below
+            changed = true;
+        }
+
+        // Remove self-Mov instructions
+        std::vector<frontend::IrInstr> filtered;
+        filtered.reserve(ir.instrs.size());
+        for (const auto &ins : ir.instrs) {
+            if (is_identity_mov(ins) && ins.dst == ins.src0) {
+                changed = true;
+                continue;
+            }
+            filtered.push_back(ins);
+        }
+        if (filtered.size() != ir.instrs.size()) {
+            ir.instrs.swap(filtered);
+        }
+        if (!changed) {
+            break;
+        }
+    }
+
+    // 3. Fixed-point Dead Code Elimination (DCE)
+    for (;;) {
+        recompute_def_use(def_count, use_count, def_idx, bb_id);
+        bool removed = false;
+        std::vector<frontend::IrInstr> kept;
+        kept.reserve(ir.instrs.size());
+        for (const auto &ins : ir.instrs) {
+            if (is_pure_def(ins.op) && ins.dst < ir.num_vregs && use_count[ins.dst] == 0) {
+                removed = true;
+                continue;
+            }
+            kept.push_back(ins);
+        }
+        if (!removed) {
+            break;
+        }
+        ir.instrs.swap(kept);
+    }
+}
+
+} // namespace
+
 RegRef RegisterAllocatorAndCodegen::map_vreg(uint32_t vreg) const {
     uint16_t r = (vreg < vreg_to_temp_.size()) ? vreg_to_temp_[vreg] : 0;
     return RegRef{RegisterBank::TEMP, r};
 }
 
-CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir) {
+CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &orig_ir) {
     CompiledShader out;
+    frontend::IrModule ir = orig_ir;
+    optimize_ir(ir);
 
-    // 1. Compute live intervals for all virtual registers.
-    // Every vector vreg occupies a 4-component aligned block (r[4*k .. 4*k+3]) so that
-    // 6-bit SGX543 USSE fields (which address 64-bit aligned slots via reg >> 1) align cleanly
-    // across all 4 lanes (x,y in slot 2*k, z,w in slot 2*k+1) and 4-wide V32NMAD never clobbers neighbors.
+    // 1. Determine required chunks (2-register even-aligned units) and live intervals for all vregs.
+    // Every vreg occupies either 1 chunk (2 scalar registers r[2*c .. 2*c+1]) for scalars/vec2s,
+    // or 2 chunks (4 registers r[2*c .. 2*c+3]) for vec3/vec4/texture/FP color output.
+    // All chunks start on even registers so 6-bit SGX543 reg fields (reg >> 1) always align cleanly.
     std::vector<uint32_t> first_use(ir.num_vregs, UINT32_MAX);
     std::vector<uint32_t> last_use(ir.num_vregs, 0);
+    std::vector<uint8_t> vreg_chunks(ir.num_vregs, 1);
     std::unordered_map<uint32_t, uint32_t> ir_label_pos;
+
+    auto require_chunks = [&](uint32_t v, uint8_t ch) {
+        if (v < vreg_chunks.size() && ch > vreg_chunks[v]) {
+            vreg_chunks[v] = ch;
+        }
+    };
 
     for (uint32_t idx = 0; idx < static_cast<uint32_t>(ir.instrs.size()); ++idx) {
         const auto &ins = ir.instrs[idx];
@@ -51,13 +379,27 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
                 last_use[v] = std::max(last_use[v], idx);
             }
         };
+        const uint8_t op_chunks = (ins.comp_count > 2 || (ins.dst_mask & 0xCu) != 0) ? 2 : 1;
         switch (ins.op) {
         case frontend::IrOp::LoadConst:
         case frontend::IrOp::LoadInput:
         case frontend::IrOp::LoadUniform:
             touch(ins.dst);
+            require_chunks(ins.dst, (ins.comp_count > 2) ? 2 : 1);
             break;
         case frontend::IrOp::StoreOutput:
+            touch(ins.src0);
+            if (ir.profile == SCE_SHACCCG_PROFILE_FP) {
+                bool is_depth = (ins.imm_index < ir.outputs.size() &&
+                                 ir.outputs[ins.imm_index].semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_DEPTH);
+                if (!is_depth) {
+                    // vpck reads s0 and s0 + 2
+                    require_chunks(ins.src0, 2);
+                }
+            } else {
+                require_chunks(ins.src0, (ins.comp_count > 2) ? 2 : 1);
+            }
+            break;
         case frontend::IrOp::BranchIfZero:
             touch(ins.src0);
             break;
@@ -72,8 +414,37 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
             touch(ins.src0);
             touch(ins.src1);
             touch(ins.src2);
+            require_chunks(ins.dst, op_chunks);
+            if (ins.comp_count > 2) {
+                require_chunks(ins.src0, 2);
+                require_chunks(ins.src1, 2);
+                require_chunks(ins.src2, 2);
+            }
             break;
-        case frontend::IrOp::Mov:
+        case frontend::IrOp::Tex1D:
+        case frontend::IrOp::Tex2D:
+        case frontend::IrOp::Tex3D:
+        case frontend::IrOp::TexCube:
+            touch(ins.dst);
+            touch(ins.src0);
+            // Hardware SMP reads/writes full 4-register blocks
+            require_chunks(ins.dst, 2);
+            require_chunks(ins.src0, 2);
+            break;
+        case frontend::IrOp::Mov: {
+            touch(ins.dst);
+            touch(ins.src0);
+            require_chunks(ins.dst, op_chunks);
+            uint8_t src_ch = 1;
+            const uint8_t cnt = std::min<uint8_t>(std::max<uint8_t>(ins.comp_count, 1), 4);
+            for (uint8_t c = 0; c < cnt; ++c) {
+                if ((ins.swizzle0[c] & 3u) >= 2u) {
+                    src_ch = 2;
+                }
+            }
+            require_chunks(ins.src0, src_ch);
+            break;
+        }
         case frontend::IrOp::Neg:
         case frontend::IrOp::Abs:
         case frontend::IrOp::Floor:
@@ -91,17 +462,22 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
         case frontend::IrOp::Ddx:
         case frontend::IrOp::Ddy:
         case frontend::IrOp::BitNot:
-        case frontend::IrOp::Tex1D:
-        case frontend::IrOp::Tex2D:
-        case frontend::IrOp::Tex3D:
-        case frontend::IrOp::TexCube:
             touch(ins.dst);
             touch(ins.src0);
+            require_chunks(ins.dst, op_chunks);
+            if (ins.comp_count > 2) {
+                require_chunks(ins.src0, 2);
+            }
             break;
         default:
             touch(ins.dst);
             touch(ins.src0);
             touch(ins.src1);
+            require_chunks(ins.dst, op_chunks);
+            if (ins.comp_count > 2) {
+                require_chunks(ins.src0, 2);
+                require_chunks(ins.src1, 2);
+            }
             break;
         }
     }
@@ -123,48 +499,90 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &ir
         }
     }
 
-    vreg_to_temp_.assign(ir.num_vregs, 0);
-    std::vector<uint32_t> slot_free_at;
-    uint16_t max_temp_slot = 0;
-    constexpr uint32_t MAX_USER_SLOTS = 28; // r0..r111, leaving r112..r119 for scrA/scrB (< r120/i0)
-
+    // Sort active intervals by start position for standard linear-scan allocation
+    struct LiveInterval {
+        uint32_t vreg;
+        uint32_t start;
+        uint32_t end;
+        uint8_t chunks;
+    };
+    std::vector<LiveInterval> intervals;
+    intervals.reserve(ir.num_vregs);
     for (uint32_t v = 0; v < ir.num_vregs; ++v) {
-        uint32_t start = first_use[v];
-        if (start == UINT32_MAX) {
-            vreg_to_temp_[v] = 0;
-            continue;
+        if (first_use[v] != UINT32_MAX) {
+            intervals.push_back(LiveInterval{v, first_use[v], last_use[v], vreg_chunks[v]});
         }
+    }
+    std::sort(intervals.begin(), intervals.end(), [](const LiveInterval &a, const LiveInterval &b) {
+        if (a.start != b.start) return a.start < b.start;
+        return a.vreg < b.vreg;
+    });
+
+    vreg_to_temp_.assign(ir.num_vregs, 0);
+    constexpr uint32_t MAX_USER_CHUNKS = 56; // 56 * 2 = 112 temps (r0..r111), leaving r112..r119 for scrA/scrB
+    std::vector<uint32_t> chunk_free_at(MAX_USER_CHUNKS, 0);
+    std::vector<bool> chunk_used(MAX_USER_CHUNKS, false);
+    uint16_t max_temp_slot = 0;
+
+    for (const auto &iv : intervals) {
         int found = -1;
-        for (size_t s = 0; s < slot_free_at.size(); ++s) {
-            if (slot_free_at[s] < start) {
-                found = static_cast<int>(s);
-                break;
-            }
-        }
-        if (found < 0) {
-            if (slot_free_at.size() < MAX_USER_SLOTS) {
-                found = static_cast<int>(slot_free_at.size());
-                slot_free_at.push_back(last_use[v]);
-            } else {
-                // Pick earliest-expiring slot if MAX_USER_SLOTS is saturated
-                size_t best = 0;
-                for (size_t s = 1; s < slot_free_at.size(); ++s) {
-                    if (slot_free_at[s] < slot_free_at[best]) {
-                        best = s;
-                    }
+        if (iv.chunks == 1) {
+            for (uint32_t c = 0; c < MAX_USER_CHUNKS; ++c) {
+                if (!chunk_used[c] || chunk_free_at[c] < iv.start) {
+                    found = static_cast<int>(c);
+                    break;
                 }
-                found = static_cast<int>(best);
-                slot_free_at[best] = std::max(slot_free_at[best], last_use[v]);
             }
         } else {
-            slot_free_at[found] = last_use[v];
+            // Prefer 4-aligned (even chunk index) pairs first, then any contiguous free pair
+            for (uint32_t c = 0; c + 1 < MAX_USER_CHUNKS; c += 2) {
+                if ((!chunk_used[c] || chunk_free_at[c] < iv.start) &&
+                    (!chunk_used[c + 1] || chunk_free_at[c + 1] < iv.start)) {
+                    found = static_cast<int>(c);
+                    break;
+                }
+            }
+            if (found < 0) {
+                for (uint32_t c = 1; c + 1 < MAX_USER_CHUNKS; c += 2) {
+                    if ((!chunk_used[c] || chunk_free_at[c] < iv.start) &&
+                        (!chunk_used[c + 1] || chunk_free_at[c + 1] < iv.start)) {
+                        found = static_cast<int>(c);
+                        break;
+                    }
+                }
+            }
         }
-        uint16_t reg_idx = static_cast<uint16_t>(found * 4);
-        vreg_to_temp_[v] = reg_idx;
-        max_temp_slot = std::max<uint16_t>(max_temp_slot, static_cast<uint16_t>(reg_idx + 4));
+
+        if (found < 0) {
+            // Saturated all 112 temps simultaneously: pick earliest-expiring contiguous chunk range
+            uint32_t best_c = 0;
+            uint32_t best_end = UINT32_MAX;
+            uint32_t limit = (iv.chunks == 1) ? MAX_USER_CHUNKS : (MAX_USER_CHUNKS - 1);
+            for (uint32_t c = 0; c < limit; ++c) {
+                uint32_t e = chunk_free_at[c];
+                if (iv.chunks == 2) {
+                    e = std::max(e, chunk_free_at[c + 1]);
+                }
+                if (e < best_end) {
+                    best_end = e;
+                    best_c = c;
+                }
+            }
+            found = static_cast<int>(best_c);
+        }
+
+        for (uint8_t k = 0; k < iv.chunks; ++k) {
+            uint32_t ci = static_cast<uint32_t>(found) + k;
+            chunk_used[ci] = true;
+            chunk_free_at[ci] = std::max(chunk_free_at[ci], iv.end);
+        }
+        uint16_t reg_idx = static_cast<uint16_t>(found * 2);
+        vreg_to_temp_[iv.vreg] = reg_idx;
+        max_temp_slot = std::max<uint16_t>(max_temp_slot, static_cast<uint16_t>(reg_idx + iv.chunks * 2));
     }
 
     // Reserve two 4-aligned scratch vec4 blocks right after allocated user temps (staying < 120)
+    max_temp_slot = static_cast<uint16_t>((max_temp_slot + 3u) & ~3u);
     uint16_t scrA_base = std::min<uint16_t>(112, max_temp_slot);
     uint16_t scrB_base = static_cast<uint16_t>(scrA_base + 4);
     RegRef scrA{RegisterBank::TEMP, scrA_base};

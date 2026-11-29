@@ -48,6 +48,8 @@ public:
         std::vector<uint32_t> matrix_vregs;                     // row vregs for matrices
         std::vector<uint32_t> array_vregs;                      // element vregs for scalar/vector arrays
         std::vector<std::vector<uint32_t>> array_matrix_vregs;  // [elem][row] for matrix arrays
+        std::vector<uint32_t> sampler_indices;                  // sampler io_index per element for sampler arrays
+        std::vector<uint32_t> array_io_indices;                 // output io_index per element for output arrays
     };
 
     struct Value {
@@ -77,6 +79,7 @@ private:
     std::vector<VarSlot> out_params_;
     std::vector<uint32_t> break_labels_;
     std::vector<uint32_t> continue_labels_;
+    std::vector<uint32_t> inline_ret_labels_;
     uint32_t return_label_ = 0;
     VarSlot return_slot_;
     bool has_return_slot_ = false;
@@ -98,7 +101,7 @@ private:
     VarSlot create_input_slot(const std::string &name, const TypeSpec &type, const SemanticInfo &sem);
     VarSlot create_output_slot(const std::string &name, const TypeSpec &type, const SemanticInfo &sem);
     VarSlot create_uniform_slot(const std::string &name, const TypeSpec &type, const SemanticInfo &sem, uint32_t container_idx);
-    VarSlot create_sampler_slot(const std::string &name, bool is_cube, const SemanticInfo &sem);
+    VarSlot create_sampler_slot(const std::string &name, BaseKind sampler_kind, uint32_t array_size, const SemanticInfo &sem);
 
     IrReflectParam build_reflect_param(
         const std::string &name,

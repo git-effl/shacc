@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <shacccg/shacccg.h>
+#include <gxm/functions.h>
 #include <gxm/types.h>
 #include <shader/usse_disasm.h>
 
@@ -39,19 +40,22 @@ std::unordered_map<std::string, std::string> g_vfs;
 size_t g_alloc_count = 0;
 size_t g_free_count = 0;
 
-void *test_alloc(void *user, size_t size) {
-    (void)user;
+void *test_alloc(unsigned int size) {
     ++g_alloc_count;
-    return std::malloc(size);
+    return std::malloc(static_cast<size_t>(size));
 }
 
-void test_free(void *user, void *ptr) {
-    (void)user;
+void test_free(void *ptr) {
     if (ptr) {
         ++g_free_count;
         std::free(ptr);
     }
 }
+
+struct MemVfsEntry {
+    SceShaccCgSourceFile sf;
+    MemFile mf;
+};
 
 SceShaccCgSourceFile *vfs_open_file(
     const char *fileName,
@@ -65,18 +69,17 @@ SceShaccCgSourceFile *vfs_open_file(
         if (errorString) *errorString = "virtual file not found";
         return nullptr;
     }
-    auto *sf = new SceShaccCgSourceFile();
-    auto *mf = new MemFile{it->first, it->second};
-    sf->fileName = mf->name.c_str();
-    sf->text = mf->text.c_str();
-    sf->size = static_cast<uint32_t>(mf->text.size());
-    (void)mf;
-    return sf;
+    auto *entry = new MemVfsEntry{{nullptr, nullptr, 0}, MemFile{it->first, it->second}};
+    entry->sf.fileName = entry->mf.name.c_str();
+    entry->sf.text = entry->mf.text.c_str();
+    entry->sf.size = static_cast<uint32_t>(entry->mf.text.size());
+    return &entry->sf;
 }
 
 void vfs_release_file(const SceShaccCgSourceFile *file, const SceShaccCgCompileOptions *compileOptions) {
     (void)compileOptions;
-    delete file;
+    if (!file) return;
+    delete reinterpret_cast<const MemVfsEntry *>(file);
 }
 
 const SceShaccCgCompileOutput *compile_mem(
@@ -233,8 +236,58 @@ float4 main() : POSITION {
     assert(out->programData == nullptr);
     assert(out->diagnosticCount > 0);
     assert(out->diagnostics[0].level == SCE_SHACCCG_DIAGNOSTIC_LEVEL_ERROR);
+    assert(out->diagnostics[0].location != nullptr);
+    assert(out->diagnostics[0].location->file != nullptr);
+    assert(std::strcmp(out->diagnostics[0].location->file->fileName, "bad.cg") == 0);
     sceShaccCgDestroyCompileOutput(out);
     std::cout << "[PASS] verify_error_reporting_and_cleanup\n";
+}
+
+SceShaccCgSourceFile *vitashark_open_file(
+    const char *fileName,
+    const SceShaccCgSourceLocation *includedFrom,
+    const SceShaccCgCompileOptions *compileOptions,
+    const char **errorString) {
+    (void)includedFrom;
+    (void)compileOptions;
+    (void)errorString;
+    static const char *kSharkShader =
+        "void main(float3 aPos : POSITION, float4 out vPos : POSITION) {\n"
+        "    vPos = float4(aPos, 1.0f);\n"
+        "}\n";
+    static SceShaccCgSourceFile static_sf;
+    static_sf.fileName = fileName ? fileName : "<vitashark>";
+    static_sf.text = kSharkShader;
+    static_sf.size = static_cast<uint32_t>(std::strlen(kSharkShader));
+    return &static_sf;
+}
+
+void verify_vitashark_abi_compat() {
+    assert(static_cast<int>(SCE_SHACCCG_PROFILE_VP) == 0);
+    assert(static_cast<int>(SCE_SHACCCG_PROFILE_FP) == 1);
+    assert(static_cast<int>(SCE_SHACCCG_SYSTEM_FILES) == 0);
+    assert(static_cast<int>(SCE_SHACCCG_TRIVIAL) == 1);
+    const char *ver = sceShaccCgGetVersionString();
+    assert(ver != nullptr && ver[0] != '\0');
+
+    SceShaccCgCompileOptions opts{};
+    assert(sceShaccCgInitializeCompileOptions(&opts) == 0);
+    opts.mainSourceFile = "vitashark_inline.cg";
+    opts.targetProfile = SCE_SHACCCG_PROFILE_VP;
+    opts.entryFunctionName = "main";
+    opts.useFastmath = 1;
+    opts.useFastprecision = 1;
+
+    SceShaccCgCallbackList cb{};
+    sceShaccCgInitializeCallbackList(&cb, SCE_SHACCCG_TRIVIAL);
+    cb.openFile = vitashark_open_file;
+
+    assert(sceShaccCgInitializeCompiler() == 0);
+    const SceShaccCgCompileOutput *out = sceShaccCgCompileProgram(&opts, &cb, 0);
+    assert_valid_gxp_and_usse(out, SCE_SHACCCG_PROFILE_VP, "vitashark_inline");
+    sceShaccCgDestroyCompileOutput(out);
+    sceShaccCgReleaseCompiler();
+    std::cout << "[PASS] verify_vitashark_abi_compat (ver=" << ver << ")\n";
 }
 
 void verify_mesa_math_and_control_flow() {
@@ -362,6 +415,12 @@ void verify_real_world_shader_suite() {
     };
     const Case cases[] = {
         {"vitagl_2d_ui.cg", SCE_SHACCCG_PROFILE_VP},
+        {"vitagl_ffp_sprite_v.cg", SCE_SHACCCG_PROFILE_VP},
+        {"vitagl_ffp_sprite_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"sprite_batch_2d_v.cg", SCE_SHACCCG_PROFILE_VP},
+        {"sdf_font_2d_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"gaussian_blur_2d_f.cg", SCE_SHACCCG_PROFILE_FP},
+        {"crt_scanline_2d_f.cg", SCE_SHACCCG_PROFILE_FP},
         {"mvp_transform_v.cg", SCE_SHACCCG_PROFILE_VP},
         {"normal_map_tangent_v.cg", SCE_SHACCCG_PROFILE_VP},
         {"particle_billboard_v.cg", SCE_SHACCCG_PROFILE_VP},
@@ -375,6 +434,7 @@ void verify_real_world_shader_suite() {
         {"cel_toon_outline_f.cg", SCE_SHACCCG_PROFILE_FP},
     };
 
+    const size_t total_cases = sizeof(cases) / sizeof(cases[0]);
     for (const auto &c : cases) {
         std::string src;
         bool loaded = read_disk_file(prefixes, 4, c.file, src);
@@ -382,8 +442,12 @@ void verify_real_world_shader_suite() {
         const SceShaccCgCompileOutput *out = compile_mem(c.file, src, c.profile);
         if (!out || !out->programData) {
             if (out) {
-                for (uint32_t i = 0; i < out->diagnosticCount; ++i) {
-                    std::cerr << c.file << ":" << (out->diagnostics[i].location ? out->diagnostics[i].location->lineNumber : 0)
+                for (int32_t i = 0; i < out->diagnosticCount; ++i) {
+                    const char *fn = (out->diagnostics[i].location && out->diagnostics[i].location->file &&
+                                      out->diagnostics[i].location->file->fileName)
+                                         ? out->diagnostics[i].location->file->fileName
+                                         : c.file;
+                    std::cerr << fn << ":" << (out->diagnostics[i].location ? out->diagnostics[i].location->lineNumber : 0)
                               << ": " << out->diagnostics[i].message << "\n";
                 }
                 sceShaccCgDestroyCompileOutput(out);
@@ -392,13 +456,41 @@ void verify_real_world_shader_suite() {
         }
         assert_valid_gxp_and_usse(out, c.profile, c.file);
         const auto *gxp = reinterpret_cast<const SceGxmProgram *>(out->programData);
+        if (std::strcmp(c.file, "vitagl_ffp_sprite_v.cg") == 0) {
+            const auto vo = gxp::get_vertex_outputs(*gxp);
+            assert((vo & SCE_GXM_VERTEX_PROGRAM_OUTPUT_POSITION) != 0);
+            assert((vo & SCE_GXM_VERTEX_PROGRAM_OUTPUT_COLOR0) != 0);
+            assert((vo & SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD0) != 0);
+            assert((vo & SCE_GXM_VERTEX_PROGRAM_OUTPUT_PSIZE) != 0);
+            assert((vo & SCE_GXM_VERTEX_PROGRAM_OUTPUT_CLIP0) != 0);
+            assert((gxp->vertex_varyings()->texcoord_pack_format & 1u) != 0);
+        } else if (std::strcmp(c.file, "vitagl_ffp_sprite_f.cg") == 0) {
+            const auto fi = gxp::get_fragment_inputs(*gxp);
+            assert((fi & SCE_GXM_FRAGMENT_PROGRAM_INPUT_TEXCOORD0) != 0);
+            assert((fi & SCE_GXM_FRAGMENT_PROGRAM_INPUT_COLOR0) != 0);
+            assert((fi & SCE_GXM_FRAGMENT_PROGRAM_INPUT_SPRITECOORD) != 0);
+            assert((gxp->vertex_varyings()->texcoord_pack_format & 1u) != 0);
+            assert((gxp->program_flags & SCE_GXM_PROGRAM_FLAG_SPRITECOORD_USED) != 0);
+            assert((gxp->program_flags & SCE_GXM_PROGRAM_FLAG_DISCARD_USED) != 0);
+            assert((gxp->program_flags & SCE_GXM_PROGRAM_FLAG_FRAGCOLOR_USED) != 0);
+            const auto tex_used = gxp::get_textures_used(*gxp);
+            assert(tex_used[0] && tex_used[1]);
+            SceShaccCgParameter tex_arr = sceShaccCgGetParameterByName(out, "textures");
+            assert(tex_arr != nullptr);
+            assert(sceShaccCgGetParameterClass(tex_arr) == SCE_SHACCCG_PARAMETER_CLASS_ARRAY);
+            assert(sceShaccCgGetArraySize(tex_arr) == 2);
+            SceShaccCgParameter t1 = sceShaccCgGetArrayParameter(tex_arr, 1);
+            assert(t1 != nullptr);
+            assert(sceShaccCgGetParameterClass(t1) == SCE_SHACCCG_PARAMETER_CLASS_SAMPLER);
+            assert(sceShaccCgGetParameterResourceIndex(t1) == 1);
+        }
         std::cout << "  [OK] " << c.file << " (" << out->programSize << " bytes, "
                   << gxp->primary_program_instr_count << " USSE instrs, "
                   << gxp->temp_reg_count1 << " temps, "
                   << gxp->secondary_reg_count << " SA)\n";
         sceShaccCgDestroyCompileOutput(out);
     }
-    std::cout << "[PASS] verify_real_world_shader_suite (12/12 shaders)\n";
+    std::cout << "[PASS] verify_real_world_shader_suite (" << total_cases << "/" << total_cases << " shaders)\n";
 }
 
 } // namespace
@@ -409,6 +501,7 @@ int main() {
     verify_vertex_shader();
     verify_fragment_shader_and_include();
     verify_error_reporting_and_cleanup();
+    verify_vitashark_abi_compat();
     verify_mesa_math_and_control_flow();
     verify_real_world_shader_suite();
     assert(g_alloc_count > 0);

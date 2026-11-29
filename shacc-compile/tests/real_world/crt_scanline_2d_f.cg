@@ -1,0 +1,36 @@
+// Vita3K emulator project / shacc-compile clean-room test suite
+// Copyright (C) 2026 Vita3K team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+uniform sampler2D uFrameTex : TEXUNIT0;
+uniform float4 uScreenSize; // xy = resolution (e.g. 960, 544), z = scanlineStrength, w = curvature
+
+float4 main(float2 uv : TEXCOORD0) : COLOR0 {
+    float2 centered = uv * 2.0f - 1.0f;
+    float r2 = dot(centered, centered);
+    float2 warped = centered * (1.0f + uScreenSize.w * r2) * 0.5f + 0.5f;
+
+    if (warped.x < 0.0f || warped.x > 1.0f || warped.y < 0.0f || warped.y > 1.0f) {
+        return float4(0.0f, 0.0f, 0.0f, 1.0f);
+    }
+
+    float3 col = tex2D(uFrameTex, warped).rgb;
+    float scan_phase = frac(warped.y * uScreenSize.y * 0.5f);
+    float scan_wave = 1.0f - uScreenSize.z * step(0.5f, scan_phase);
+    float vignette = saturate(1.0f - r2 * 0.28f);
+
+    return float4(col * scan_wave * vignette, 1.0f);
+}

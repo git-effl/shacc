@@ -111,7 +111,7 @@ int main(int argc, char **argv) {
     opts.macroDefinitions = macro_defs.empty() ? nullptr : macro_defs.data();
 
     SceShaccCgCallbackList callbacks{};
-    sceShaccCgInitializeCallbackList(&callbacks, SCE_SHACCCG_SYSTEM);
+    sceShaccCgInitializeCallbackList(&callbacks, SCE_SHACCCG_SYSTEM_FILES);
 
     const SceShaccCgCompileOutput *out = sceShaccCgCompileProgram(&opts, &callbacks, 0);
     if (!out) {
@@ -120,7 +120,7 @@ int main(int argc, char **argv) {
     }
 
     bool has_error = false;
-    for (uint32_t i = 0; i < out->diagnosticCount; ++i) {
+    for (int32_t i = 0; i < out->diagnosticCount; ++i) {
         const auto &d = out->diagnostics[i];
         const char *lvl = (d.level == SCE_SHACCCG_DIAGNOSTIC_LEVEL_ERROR)
                               ? "error"
@@ -128,7 +128,10 @@ int main(int argc, char **argv) {
         if (d.level == SCE_SHACCCG_DIAGNOSTIC_LEVEL_ERROR) {
             has_error = true;
         }
-        std::cerr << (d.location && d.location->fileName ? d.location->fileName : "<unknown>")
+        const char *fname = (d.location && d.location->file && d.location->file->fileName)
+                                ? d.location->file->fileName
+                                : "<unknown>";
+        std::cerr << fname
                   << ":" << (d.location ? d.location->lineNumber : 0)
                   << ": " << lvl << " (" << d.code << "): "
                   << (d.message ? d.message : "") << "\n";

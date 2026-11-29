@@ -1,0 +1,50 @@
+// Vita3K emulator project / shacc-compile clean-room test suite
+// Copyright (C) 2026 Vita3K team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+#define NUM_POINT_LIGHTS 2
+
+uniform float4x4 uWvp;
+uniform float4 uClipPlane;
+uniform float4 uLightPos[NUM_POINT_LIGHTS];
+
+void apply_vertex_lights(float3 world_pos, float4 inout accum_color) {
+    for (short i = 0; i < NUM_POINT_LIGHTS; ++i) {
+        float3 delta = uLightPos[i].xyz - world_pos;
+        float dist_sq = max(dot(delta, delta), 0.25f);
+        float atten = 1.0f / (1.0f + dist_sq * 0.1f);
+        accum_color.rgb += float3(0.25f, 0.2f, 0.15f) * atten;
+    }
+}
+
+void main(
+    float3 aPosition : POSITION,
+    float2 aTexCoord : TEXCOORD0,
+    half4 aColor : COLOR0,
+    float4 out vPosition : POSITION,
+    half2 out vTexCoord : TEXCOORD0_HALF,
+    half4 out vColor : COLOR0,
+    float out vClip0 : CLP0,
+    float out vPSize : PSIZE) {
+    float4 pos = float4(aPosition, 1.0f);
+    vPosition = mul(uWvp, pos);
+    float4 lit_col = (float4)aColor;
+    apply_vertex_lights(aPosition, lit_col);
+    vColor = (half4)saturate(lit_col);
+    vTexCoord = (half2)aTexCoord;
+    vClip0 = dot(pos, uClipPlane);
+    vPSize = 16.0f;
+}

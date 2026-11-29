@@ -9,7 +9,7 @@ SceShaccCg:
     stop: module_stop
   libraries:
     SceShaccCg:
-      kernel: false
+      syscall: false
       nid: 0xA05BBEBB
       functions:
         sceShaccCgCompileProgram: 0x66814F35

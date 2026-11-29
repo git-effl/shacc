@@ -30,10 +30,15 @@ bool parse_type_name(const std::string &name, TypeSpec &out) {
     struct Pfx { const char *name; BaseKind kind; };
     static const Pfx pfxs[] = {
         {"float", BaseKind::Float},
+        {"double", BaseKind::Float},
         {"half", BaseKind::Half},
         {"fixed", BaseKind::Fixed},
         {"int", BaseKind::Int},
         {"uint", BaseKind::UInt},
+        {"short", BaseKind::Int},
+        {"ushort", BaseKind::UInt},
+        {"char", BaseKind::Int},
+        {"uchar", BaseKind::UInt},
         {"bool", BaseKind::Bool},
     };
     for (const auto &p : pfxs) {
@@ -229,9 +234,14 @@ Lowerer::VarSlot Lowerer::create_input_slot(const std::string &name, const TypeS
     ir_.total_pa_regs = (ir_.total_pa_regs + 1u) & ~1u;
     iv.pa_offset = ir_.total_pa_regs;
     iv.comp_count = type.cols > 0 ? type.cols : 4;
-    iv.prec = prec_for(type);
+    iv.prec = (sem.is_half || type.base == BaseKind::Half) ? Precision::Float16 : prec_for(type);
     iv.is_fragment_varying = (ir_.profile == SCE_SHACCCG_PROFILE_FP);
     iv.resource_index = ir_.total_pa_regs;
+    iv.is_sprite_coord = sem.is_sprite_coord;
+    iv.is_half = sem.is_half || (type.base == BaseKind::Half);
+    if (sem.is_sprite_coord && ir_.profile == SCE_SHACCCG_PROFILE_FP) {
+        ir_.uses_sprite_coord = true;
+    }
     ir_.total_pa_regs += iv.comp_count;
     ir_.inputs.push_back(iv);
 
@@ -263,42 +273,58 @@ Lowerer::VarSlot Lowerer::create_output_slot(const std::string &name, const Type
         return slot;
     }
 
-    slot.kind = VarSlot::Kind::Output;
-    slot.vreg = new_vreg();
-    slot.io_index = static_cast<uint32_t>(ir_.outputs.size());
+    auto alloc_single_output = [&](const std::string &oname, uint32_t elem_idx, uint32_t &out_vreg, uint32_t &out_io_idx) {
+        out_vreg = new_vreg();
+        out_io_idx = static_cast<uint32_t>(ir_.outputs.size());
 
-    IrOutputVar ov;
-    ov.name = name;
-    ov.semantic = sem.semantic;
-    ov.semantic_index = sem.index;
-    ov.comp_count = type.cols > 0 ? type.cols : 4;
-    ov.prec = prec_for(type);
-    if (ir_.profile == SCE_SHACCCG_PROFILE_VP) {
-        if (sem.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_POSITION) {
-            ov.out_offset = 0;
-        } else {
-            uint32_t next_off = 4;
-            for (const auto &existing : ir_.outputs) {
-                if (existing.semantic != SCE_SHACCCG_PARAMETER_SEMANTIC_POSITION) {
-                    uint32_t aligned = (static_cast<uint32_t>(existing.comp_count) + 3u) & ~3u;
-                    next_off = std::max(next_off, existing.out_offset + std::max<uint32_t>(4u, aligned));
+        IrOutputVar ov;
+        ov.name = oname;
+        ov.semantic = sem.semantic;
+        ov.semantic_index = sem.index + elem_idx;
+        ov.comp_count = type.cols > 0 ? type.cols : 4;
+        ov.prec = (sem.is_half || type.base == BaseKind::Half) ? Precision::Float16 : prec_for(type);
+        ov.is_clip = sem.is_clip;
+        ov.clip_index = sem.index + elem_idx;
+        if (ir_.profile == SCE_SHACCCG_PROFILE_VP) {
+            if (sem.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_POSITION && !sem.is_clip) {
+                ov.out_offset = 0;
+            } else {
+                uint32_t next_off = 4;
+                for (const auto &existing : ir_.outputs) {
+                    if (!(existing.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_POSITION && !existing.is_clip)) {
+                        uint32_t aligned = (static_cast<uint32_t>(existing.comp_count) + 3u) & ~3u;
+                        next_off = std::max(next_off, existing.out_offset + std::max<uint32_t>(4u, aligned));
+                    }
                 }
+                ov.out_offset = next_off;
             }
-            ov.out_offset = next_off;
-        }
-    } else {
-        ov.out_offset = 0;
-    }
-
-    if (ir_.profile == SCE_SHACCCG_PROFILE_FP) {
-        if (sem.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_DEPTH) {
-            ir_.uses_depth = true;
         } else {
-            ir_.uses_frag_color = true;
+            ov.out_offset = 0;
         }
-    }
 
-    ir_.outputs.push_back(ov);
+        if (ir_.profile == SCE_SHACCCG_PROFILE_FP) {
+            if (sem.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_DEPTH) {
+                ir_.uses_depth = true;
+            } else {
+                ir_.uses_frag_color = true;
+            }
+        }
+
+        ir_.outputs.push_back(ov);
+    };
+
+    slot.kind = VarSlot::Kind::Output;
+    if (type.array_size > 0) {
+        slot.array_vregs.resize(type.array_size);
+        slot.array_io_indices.resize(type.array_size);
+        for (uint32_t i = 0; i < type.array_size; ++i) {
+            alloc_single_output(name + "[" + std::to_string(i) + "]", i, slot.array_vregs[i], slot.array_io_indices[i]);
+        }
+        slot.vreg = slot.array_vregs[0];
+        slot.io_index = slot.array_io_indices[0];
+    } else {
+        alloc_single_output(name, 0, slot.vreg, slot.io_index);
+    }
     return slot;
 }
 
@@ -404,19 +430,26 @@ Lowerer::VarSlot Lowerer::create_uniform_slot(const std::string &name, const Typ
     return slot;
 }
 
-Lowerer::VarSlot Lowerer::create_sampler_slot(const std::string &name, bool is_cube, const SemanticInfo &sem) {
+Lowerer::VarSlot Lowerer::create_sampler_slot(const std::string &name, BaseKind sampler_kind, uint32_t array_size, const SemanticInfo &sem) {
     VarSlot slot;
     slot.kind = VarSlot::Kind::Sampler;
-    slot.type.base = is_cube ? BaseKind::SamplerCube : BaseKind::Sampler2D;
-    uint32_t unit = (sem.register_index >= 0) ? static_cast<uint32_t>(sem.register_index)
-                                              : static_cast<uint32_t>(ir_.samplers.size());
-    slot.io_index = static_cast<uint32_t>(ir_.samplers.size());
-
-    IrSamplerVar sv;
-    sv.name = name;
-    sv.resource_index = unit;
-    sv.is_cube = is_cube;
-    ir_.samplers.push_back(sv);
+    slot.type.base = sampler_kind;
+    slot.type.array_size = array_size;
+    bool is_cube = (sampler_kind == BaseKind::SamplerCube);
+    uint32_t count = (array_size > 0) ? array_size : 1u;
+    uint32_t base_unit = (sem.register_index >= 0) ? static_cast<uint32_t>(sem.register_index)
+                                                   : static_cast<uint32_t>(ir_.samplers.size());
+    slot.sampler_indices.resize(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        uint32_t idx = static_cast<uint32_t>(ir_.samplers.size());
+        slot.sampler_indices[i] = idx;
+        IrSamplerVar sv;
+        sv.name = (array_size > 0) ? (name + "[" + std::to_string(i) + "]") : name;
+        sv.resource_index = base_unit + i;
+        sv.is_cube = is_cube;
+        ir_.samplers.push_back(sv);
+    }
+    slot.io_index = slot.sampler_indices[0];
     return slot;
 }
 
@@ -484,6 +517,22 @@ void Lowerer::flush_output_slot(const VarSlot &slot) {
         return;
     }
     if (slot.kind == VarSlot::Kind::Output) {
+        if (!slot.array_vregs.empty() && !slot.array_io_indices.empty()) {
+            size_t n = std::min(slot.array_vregs.size(), slot.array_io_indices.size());
+            for (size_t i = 0; i < n; ++i) {
+                uint32_t io_idx = slot.array_io_indices[i];
+                const auto &ov = ir_.outputs[io_idx];
+                IrInstr st;
+                st.op = IrOp::StoreOutput;
+                st.src0 = slot.array_vregs[i];
+                st.dst_mask = static_cast<uint8_t>((1u << ov.comp_count) - 1u);
+                st.comp_count = ov.comp_count;
+                st.prec = ov.prec;
+                st.imm_index = io_idx;
+                ir_.instrs.push_back(st);
+            }
+            return;
+        }
         const auto &ov = ir_.outputs[slot.io_index];
         IrInstr st;
         st.op = IrOp::StoreOutput;
@@ -721,6 +770,7 @@ IrModule Lowerer::lower(const AstModule &ast, const std::string &entry_name, Sce
     out_params_.clear();
     break_labels_.clear();
     continue_labels_.clear();
+    inline_ret_labels_.clear();
     has_return_slot_ = false;
     inline_depth_ = 0;
 
@@ -752,8 +802,7 @@ IrModule Lowerer::lower(const AstModule &ast, const std::string &entry_name, Sce
     // Global variables
     for (const auto &g : ast.globals) {
         if (g.type.is_sampler()) {
-            bool is_cube = (g.type.base == BaseKind::SamplerCube);
-            VarSlot slot = create_sampler_slot(g.name, is_cube, g.semantic);
+            VarSlot slot = create_sampler_slot(g.name, g.type.base, g.type.array_size, g.semantic);
             uint32_t unit = ir_.samplers[slot.io_index].resource_index;
             bind_var(g.name, slot);
             ir_.reflect_params.push_back(build_reflect_param(
@@ -816,11 +865,17 @@ IrModule Lowerer::lower(const AstModule &ast, const std::string &entry_name, Sce
     return_label_ = new_label();
     if (!entry->return_type.is_void()) {
         has_return_slot_ = true;
-        return_slot_ = create_output_slot("$return", entry->return_type, entry->return_semantic);
+        SemanticInfo ret_sem = entry->return_semantic;
+        if (ir_.profile == SCE_SHACCCG_PROFILE_FP && !entry->return_type.is_struct() &&
+            ret_sem.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_NONE) {
+            ret_sem.semantic = SCE_SHACCCG_PARAMETER_SEMANTIC_COLOR;
+            ret_sem.index = 0;
+        }
+        return_slot_ = create_output_slot("$return", entry->return_type, ret_sem);
         if (!entry->return_type.is_struct()) {
             ir_.reflect_params.push_back(build_reflect_param(
                 "$return", entry->return_type, SCE_SHACCCG_PARAMETER_DIRECTION_OUT,
-                SCE_SHACCCG_PARAMETER_VARIABILITY_VARYING, entry->return_semantic,
+                SCE_SHACCCG_PARAMETER_VARIABILITY_VARYING, ret_sem,
                 static_cast<uint32_t>(ir_.outputs.size() - 1), 0));
         }
     }
@@ -828,8 +883,7 @@ IrModule Lowerer::lower(const AstModule &ast, const std::string &entry_name, Sce
     // Bind entry parameters
     for (const auto &p : entry->params) {
         if (p.type.is_sampler()) {
-            bool is_cube = (p.type.base == BaseKind::SamplerCube);
-            VarSlot slot = create_sampler_slot(p.name, is_cube, p.semantic);
+            VarSlot slot = create_sampler_slot(p.name, p.type.base, p.type.array_size, p.semantic);
             uint32_t unit = ir_.samplers[slot.io_index].resource_index;
             bind_var(p.name, slot);
             ir_.reflect_params.push_back(build_reflect_param(
@@ -951,10 +1005,12 @@ void Lowerer::lower_stmt(const Stmt &stmt) {
             Value v = lower_expr(*stmt.expr);
             write_slot(return_slot_, v);
         }
-        if (inline_depth_ == 0) {
+        {
             IrInstr jmp;
             jmp.op = IrOp::Jump;
-            jmp.imm_index = return_label_;
+            jmp.imm_index = (inline_depth_ > 0 && !inline_ret_labels_.empty())
+                                ? inline_ret_labels_.back()
+                                : return_label_;
             ir_.instrs.push_back(jmp);
         }
         break;
@@ -1384,6 +1440,19 @@ Lowerer::Value Lowerer::lower_lvalue_read(const Expr &expr, std::string *out_nam
         if (expr.lhs->kind == Expr::Kind::Ident) {
             VarSlot *base = lookup_var(expr.lhs->name);
             if (base) {
+                if (!base->sampler_indices.empty()) {
+                    size_t idx = (is_const_idx && const_idx >= 0 &&
+                                  static_cast<size_t>(const_idx) < base->sampler_indices.size())
+                                     ? static_cast<size_t>(const_idx)
+                                     : 0;
+                    Value v;
+                    v.type = base->type;
+                    v.type.array_size = 0;
+                    v.prec = prec_for(v.type);
+                    v.sampler_index = static_cast<int32_t>(base->sampler_indices[idx]);
+                    v.is_cube_sampler = (base->type.base == BaseKind::SamplerCube);
+                    return v;
+                }
                 if (!base->array_matrix_vregs.empty()) {
                     if (is_const_idx) {
                         size_t idx = (const_idx >= 0 && static_cast<size_t>(const_idx) < base->array_matrix_vregs.size())
@@ -1580,7 +1649,8 @@ void Lowerer::assign_to_lvalue(const Expr &lval, const std::string &op, const Va
 
     if (lval.kind == Expr::Kind::Index && lval.lhs && lval.rhs && lval.lhs->kind == Expr::Kind::Ident) {
         VarSlot *base = lookup_var(lval.lhs->name);
-        int64_t idx = (lval.rhs->kind == Expr::Kind::IntLit) ? lval.rhs->int_val : 0;
+        int64_t idx = 0;
+        (void)try_eval_const_int(*lval.rhs, idx);
         if (base && !base->array_vregs.empty()) {
             size_t i = (idx >= 0 && static_cast<size_t>(idx) < base->array_vregs.size()) ? static_cast<size_t>(idx) : 0;
             Value new_val = apply_compound(lower_lvalue_read(lval));
@@ -1968,14 +2038,26 @@ Lowerer::Value Lowerer::lower_call(const Expr &call) {
             ++inline_depth_;
             push_scope();
             for (size_t i = 0; i < fn->params.size() && i < args.size(); ++i) {
-                VarSlot ps = create_local_slot(fn->params[i].name, fn->params[i].type);
-                if (fn->params[i].direction != SCE_SHACCCG_PARAMETER_DIRECTION_OUT) {
-                    write_slot(ps, args[i]);
+                if (fn->params[i].type.is_sampler() || args[i].sampler_index >= 0) {
+                    VarSlot ps;
+                    ps.kind = VarSlot::Kind::Sampler;
+                    ps.type = fn->params[i].type;
+                    uint32_t sidx = (args[i].sampler_index >= 0) ? static_cast<uint32_t>(args[i].sampler_index) : 0;
+                    ps.io_index = sidx;
+                    ps.sampler_indices = {sidx};
+                    bind_var(fn->params[i].name, std::move(ps));
+                } else {
+                    VarSlot ps = create_local_slot(fn->params[i].name, fn->params[i].type);
+                    if (fn->params[i].direction != SCE_SHACCCG_PARAMETER_DIRECTION_OUT) {
+                        write_slot(ps, args[i]);
+                    }
+                    bind_var(fn->params[i].name, std::move(ps));
                 }
-                bind_var(fn->params[i].name, std::move(ps));
             }
             VarSlot saved_ret = return_slot_;
             bool saved_has_ret = has_return_slot_;
+            uint32_t inline_ret_lbl = new_label();
+            inline_ret_labels_.push_back(inline_ret_lbl);
             if (!fn->return_type.is_void()) {
                 return_slot_ = create_local_slot("$inline_ret", fn->return_type);
                 has_return_slot_ = true;
@@ -1985,6 +2067,11 @@ Lowerer::Value Lowerer::lower_call(const Expr &call) {
             if (fn->body) {
                 lower_stmt(*fn->body);
             }
+            IrInstr ret_lbl_ins;
+            ret_lbl_ins.op = IrOp::Label;
+            ret_lbl_ins.imm_index = inline_ret_lbl;
+            ir_.instrs.push_back(ret_lbl_ins);
+            inline_ret_labels_.pop_back();
             // Write back out / inout parameters to caller lvalues
             for (size_t i = 0; i < fn->params.size() && i < call.args.size(); ++i) {
                 if (fn->params[i].direction == SCE_SHACCCG_PARAMETER_DIRECTION_OUT ||
@@ -2362,10 +2449,15 @@ Lowerer::Value Lowerer::lower_builtin_call(const std::string &name, const std::v
         }
         return eq;
     }
+    if ((lname == "asfloat" || lname == "asint" || lname == "asuint") && !args.empty()) {
+        return args[0];
+    }
     if ((lname == "tex1d" || lname == "tex1dproj" || lname == "tex1dlod" ||
          lname == "tex2d" || lname == "tex2dproj" || lname == "tex2dbias" || lname == "tex2dlod" || lname == "tex2dfetch" ||
          lname == "tex3d" || lname == "tex3dproj" || lname == "tex3dlod" ||
-         lname == "texcube" || lname == "texcubebias" || lname == "texcubelod") &&
+         lname == "texcube" || lname == "texcubebias" || lname == "texcubelod" ||
+         lname == "texture1d" || lname == "texture2d" || lname == "texture2dproj" || lname == "texture2dlod" ||
+         lname == "texture3d" || lname == "texturecube") &&
         args.size() >= 2) {
         bool is_cube = (lname.find("cube") != std::string::npos);
         bool is_1d = (lname.find("1d") != std::string::npos);
