@@ -34,11 +34,10 @@ namespace shacc {
 struct AllocatorCallbacks {
     SceShaccCgAllocFunc alloc_fn = nullptr;
     SceShaccCgFreeFunc free_fn = nullptr;
-    void *user_data = nullptr;
 
     void *allocate(size_t size) const {
         if (alloc_fn) {
-            return alloc_fn(user_data, size);
+            return alloc_fn(static_cast<unsigned int>(size));
         }
         return std::malloc(size);
     }
@@ -48,7 +47,7 @@ struct AllocatorCallbacks {
             return;
         }
         if (free_fn) {
-            free_fn(user_data, ptr);
+            free_fn(ptr);
             return;
         }
         std::free(ptr);

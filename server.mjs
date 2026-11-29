@@ -23,8 +23,14 @@ function ensureCompilerBuilt() {
     'src/abi/shacccg_api.cpp',
   ].map((rel) => path.join(SHACC_DIR, rel));
 
+  const testExtraSources = [
+    'ref_vita3k/shader/src/usse_disasm.cpp',
+    'ref_vita3k/gxm/src/gxp.cpp',
+  ].map((rel) => path.join(SHACC_DIR, rel));
+
   const watchFiles = [
     ...sources,
+    ...testExtraSources,
     path.join(SHACC_DIR, 'src/cli/main.cpp'),
     path.join(SHACC_DIR, 'tests/real_world/test_shacccg.cpp'),
   ];
@@ -54,10 +60,19 @@ function ensureCompilerBuilt() {
     objs.push(obj);
   }
 
+  const testObjs = [...objs];
+  for (const src of testExtraSources) {
+    const obj = path.join(BUILD_DIR, path.basename(src, '.cpp') + '.o');
+    execFileSync('g++', ['-std=c++17', '-O2', '-Wall', '-Wextra', ...includes, '-c', src, '-o', obj], {
+      encoding: 'utf8',
+    });
+    testObjs.push(obj);
+  }
+
   execFileSync('g++', ['-std=c++17', '-O2', ...includes, path.join(SHACC_DIR, 'src/cli/main.cpp'), ...objs, '-o', CLI_BIN], {
     encoding: 'utf8',
   });
-  execFileSync('g++', ['-std=c++17', '-O2', ...includes, path.join(SHACC_DIR, 'tests/real_world/test_shacccg.cpp'), ...objs, '-o', TEST_BIN], {
+  execFileSync('g++', ['-std=c++17', '-O2', ...includes, path.join(SHACC_DIR, 'tests/real_world/test_shacccg.cpp'), ...testObjs, '-o', TEST_BIN], {
     encoding: 'utf8',
   });
 }

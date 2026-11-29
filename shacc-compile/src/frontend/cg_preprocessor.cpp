@@ -595,7 +595,8 @@ void Preprocessor::handle_directive(const std::string &file_name, const std::str
             return;
         }
 
-        SceShaccCgSourceLocation loc{file_name.c_str(), line_num, 1};
+        SceShaccCgSourceFile inc_from_file{file_name.c_str(), nullptr, 0};
+        SceShaccCgSourceLocation loc{&inc_from_file, line_num, 1};
         const char *resolved = target.c_str();
         const char *err_str = nullptr;
         if (callbacks_ && callbacks_->locateFile && options_) {
@@ -841,6 +842,39 @@ std::string Preprocessor::expand_macros(const std::string &line, const std::stri
                         ++bi;
                     }
                     continue;
+                }
+                if (m.body[bi] == '#') {
+                    size_t si = bi + 1;
+                    while (si < m.body.size() && (m.body[si] == ' ' || m.body[si] == '\t')) {
+                        ++si;
+                    }
+                    if (si < m.body.size() && is_ident_start(m.body[si])) {
+                        size_t se = si;
+                        while (se < m.body.size() && is_ident_char(m.body[se])) {
+                            ++se;
+                        }
+                        std::string ptok = m.body.substr(si, se - si);
+                        bool stringized = false;
+                        for (size_t p = 0; p < m.params.size(); ++p) {
+                            if (m.params[p] == ptok) {
+                                std::string raw = (p < args.size()) ? args[p] : "";
+                                subst.push_back('"');
+                                for (char rc : raw) {
+                                    if (rc == '\\' || rc == '"') {
+                                        subst.push_back('\\');
+                                    }
+                                    subst.push_back(rc);
+                                }
+                                subst.push_back('"');
+                                bi = se;
+                                stringized = true;
+                                break;
+                            }
+                        }
+                        if (stringized) {
+                            continue;
+                        }
+                    }
                 }
                 if (is_ident_start(m.body[bi])) {
                     size_t bs = bi;

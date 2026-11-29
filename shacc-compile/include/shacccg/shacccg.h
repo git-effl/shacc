@@ -25,19 +25,15 @@ extern "C" {
 #endif
 
 typedef struct SceGxmProgram SceGxmProgram;
+typedef struct SceShaccCgCompileOptions SceShaccCgCompileOptions;
+typedef struct SceShaccCgSourceFile SceShaccCgSourceFile;
+typedef struct SceShaccCgSourceLocation SceShaccCgSourceLocation;
 typedef struct SceShaccCgParameterImpl *SceShaccCgParameter;
 
 typedef enum SceShaccCgTargetProfile {
-    SCE_SHACCCG_PROFILE_SR = 0,
-    SCE_SHACCCG_PROFILE_VP = 1,
-    SCE_SHACCCG_PROFILE_FP = 2
+    SCE_SHACCCG_PROFILE_VP = 0,
+    SCE_SHACCCG_PROFILE_FP = 1
 } SceShaccCgTargetProfile;
-
-typedef enum SceShaccCgTargetVersion {
-    SCE_SHACCCG_TRGVER_DEFAULT = 0,
-    SCE_SHACCCG_TRGVER_VP4_0 = 1,
-    SCE_SHACCCG_TRGVER_FP4_0 = 2
-} SceShaccCgTargetVersion;
 
 typedef enum SceShaccCgDiagnosticLevel {
     SCE_SHACCCG_DIAGNOSTIC_LEVEL_INFO = 0,
@@ -45,15 +41,15 @@ typedef enum SceShaccCgDiagnosticLevel {
     SCE_SHACCCG_DIAGNOSTIC_LEVEL_ERROR = 2
 } SceShaccCgDiagnosticLevel;
 
+typedef enum SceShaccCgCallbackDefaults {
+    SCE_SHACCCG_SYSTEM_FILES = 0,
+    SCE_SHACCCG_TRIVIAL = 1
+} SceShaccCgCallbackDefaults;
+
 typedef enum SceShaccCgLocale {
     SCE_SHACCCG_ENGLISH = 0,
     SCE_SHACCCG_JAPANESE = 1
 } SceShaccCgLocale;
-
-typedef enum SceShaccCgCallbackDefaults {
-    SCE_SHACCCG_TRIVIAL = 0,
-    SCE_SHACCCG_SYSTEM = 1
-} SceShaccCgCallbackDefaults;
 
 typedef enum SceShaccCgParameterClass {
     SCE_SHACCCG_PARAMETER_CLASS_SCALAR = 0,
@@ -137,17 +133,17 @@ typedef enum SceShaccCgSamplerQueryPrecision {
     SCE_SHACCCG_SAMPLER_PRECISION_S8 = 4
 } SceShaccCgSamplerQueryPrecision;
 
-typedef struct SceShaccCgSourceFile {
+struct SceShaccCgSourceFile {
     const char *fileName;
     const char *text;
     uint32_t size;
-} SceShaccCgSourceFile;
+};
 
-typedef struct SceShaccCgSourceLocation {
-    const char *fileName;
+struct SceShaccCgSourceLocation {
+    const SceShaccCgSourceFile *file;
     uint32_t lineNumber;
     uint32_t columnNumber;
-} SceShaccCgSourceLocation;
+};
 
 typedef struct SceShaccCgDiagnosticMessage {
     SceShaccCgDiagnosticLevel level;
@@ -156,40 +152,50 @@ typedef struct SceShaccCgDiagnosticMessage {
     const char *message;
 } SceShaccCgDiagnosticMessage;
 
-typedef SceShaccCgSourceFile *(*SceShaccCgOpenFileCallback)(
+typedef SceShaccCgSourceFile *(*SceShaccCgCallbackOpenFile)(
     const char *fileName,
     const SceShaccCgSourceLocation *includedFrom,
-    const struct SceShaccCgCompileOptions *compileOptions,
+    const SceShaccCgCompileOptions *compileOptions,
     const char **errorString);
 
-typedef void (*SceShaccCgReleaseFileCallback)(
+typedef void (*SceShaccCgCallbackReleaseFile)(
     const SceShaccCgSourceFile *file,
-    const struct SceShaccCgCompileOptions *compileOptions);
+    const SceShaccCgCompileOptions *compileOptions);
 
-typedef const char *(*SceShaccCgLocateFileCallback)(
+typedef const char *(*SceShaccCgCallbackLocateFile)(
     const char *fileName,
     const SceShaccCgSourceLocation *includedFrom,
     uint32_t searchPathCount,
     const char *const *searchPaths,
-    const struct SceShaccCgCompileOptions *compileOptions,
+    const SceShaccCgCompileOptions *compileOptions,
     const char **errorString);
 
-typedef int32_t (*SceShaccCgFileDateCallback)(
+typedef const char *(*SceShaccCgCallbackAbsolutePath)(
+    const char *fileName,
+    const SceShaccCgSourceLocation *includedFrom,
+    const SceShaccCgCompileOptions *compileOptions);
+
+typedef void (*SceShaccCgCallbackReleaseFileName)(
+    const char *fileName,
+    const SceShaccCgCompileOptions *compileOptions);
+
+typedef int32_t (*SceShaccCgCallbackFileDate)(
     const SceShaccCgSourceFile *file,
     const SceShaccCgSourceLocation *includedFrom,
-    uint64_t *timeLastModified,
-    const struct SceShaccCgCompileOptions *compileOptions,
-    const char **errorString);
+    const SceShaccCgCompileOptions *compileOptions,
+    int64_t *timeLastStatusChange,
+    int64_t *timeLastModified);
 
 typedef struct SceShaccCgCallbackList {
-    SceShaccCgOpenFileCallback openFile;
-    SceShaccCgReleaseFileCallback releaseFile;
-    SceShaccCgLocateFileCallback locateFile;
-    SceShaccCgFileDateCallback fileDate;
-    void *userData;
+    SceShaccCgCallbackOpenFile openFile;
+    SceShaccCgCallbackReleaseFile releaseFile;
+    SceShaccCgCallbackLocateFile locateFile;
+    SceShaccCgCallbackAbsolutePath absolutePath;
+    SceShaccCgCallbackReleaseFileName releaseFileName;
+    SceShaccCgCallbackFileDate fileDate;
 } SceShaccCgCallbackList;
 
-typedef struct SceShaccCgCompileOptions {
+struct SceShaccCgCompileOptions {
     const char *mainSourceFile;
     SceShaccCgTargetProfile targetProfile;
     const char *entryFunctionName;
@@ -199,49 +205,53 @@ typedef struct SceShaccCgCompileOptions {
     const char *const *macroDefinitions;
     uint32_t includeFileCount;
     const char *const *includeFiles;
-    int32_t suppressWarnings;
-    int32_t suppressAllWarnings;
-    uint32_t warningsAsErrorsCount;
-    const uint32_t *warningsAsErrors;
-    int32_t warnAsError;
-    int32_t optimizationLevel;
-    int32_t debugInformation;
-    int32_t pedantic;
-    int32_t pedanticError;
+    uint32_t suppressedWarningsCount;
+    const uint32_t *suppressedWarnings;
+    SceShaccCgLocale locale;
     int32_t useFx;
     int32_t noStdlib;
-    int32_t performanceWarnings;
-    int32_t fieldDebugInfo;
+    int32_t optimizationLevel;
     int32_t useFastmath;
     int32_t useFastprecision;
     int32_t useFastint;
-    SceShaccCgTargetVersion targetVersion;
-    SceShaccCgLocale locale;
-    int32_t allowLongCycles;
-    int32_t positionInvariant;
-    int32_t wvpInvariant;
-    int32_t deprecatedNoWarn;
-    int32_t maxRegisterCount;
-} SceShaccCgCompileOptions;
+    int32_t field_48;
+    int32_t warningsAsErrors;
+    int32_t performanceWarnings;
+    int32_t warningLevel;
+    int32_t pedantic;
+    int32_t pedanticError;
+    int32_t field_60;
+    int32_t field_64;
+};
 
 typedef struct SceShaccCgCompileOutput {
     const uint8_t *programData;
     uint32_t programSize;
-    uint32_t diagnosticCount;
+    int32_t diagnosticCount;
     const SceShaccCgDiagnosticMessage *diagnostics;
-    void *internalData;
 } SceShaccCgCompileOutput;
 
-typedef void *(*SceShaccCgAllocFunc)(void *userData, size_t size);
-typedef void (*SceShaccCgFreeFunc)(void *userData, void *ptr);
+typedef void *(*SceShaccCgAllocFunc)(unsigned int size);
+typedef void (*SceShaccCgFreeFunc)(void *ptr);
+
+#if defined(__cplusplus) && (UINTPTR_MAX == 0xffffffffu)
+static_assert(sizeof(SceShaccCgParameter) == 4, "ABI mismatch: SceShaccCgParameter");
+static_assert(sizeof(SceShaccCgSourceFile) == 0xC, "ABI mismatch: SceShaccCgSourceFile");
+static_assert(sizeof(SceShaccCgSourceLocation) == 0xC, "ABI mismatch: SceShaccCgSourceLocation");
+static_assert(sizeof(SceShaccCgCallbackList) == 0x18, "ABI mismatch: SceShaccCgCallbackList");
+static_assert(sizeof(SceShaccCgCompileOptions) == 0x68, "ABI mismatch: SceShaccCgCompileOptions");
+static_assert(sizeof(SceShaccCgDiagnosticMessage) == 0x10, "ABI mismatch: SceShaccCgDiagnosticMessage");
+static_assert(sizeof(SceShaccCgCompileOutput) == 0x10, "ABI mismatch: SceShaccCgCompileOutput");
+#endif
 
 /* Allocator & Initialization */
 int32_t sceShaccCgSetDefaultAllocator(SceShaccCgAllocFunc allocFunc, SceShaccCgFreeFunc freeFunc);
 int32_t sceShaccCgInitializeCompileOptions(SceShaccCgCompileOptions *options);
-int32_t sceShaccCgInitializeCallbackList(SceShaccCgCallbackList *callbacks, SceShaccCgCallbackDefaults defaults);
+void sceShaccCgInitializeCallbackList(SceShaccCgCallbackList *callbacks, SceShaccCgCallbackDefaults defaults);
 int32_t sceShaccCgInitializeCompiler(void);
 void sceShaccCgReleaseCompiler(void);
 int32_t sceShaccCgSetDefaultOptions(SceShaccCgCompileOptions *options);
+const char *sceShaccCgGetVersionString(void);
 
 /* Compilation & Lifetime */
 const SceShaccCgCompileOutput *sceShaccCgCompileProgram(

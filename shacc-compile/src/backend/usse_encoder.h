@@ -25,19 +25,47 @@ namespace shacc::backend {
 
 struct RegRef {
     shader::usse::RegisterBank bank = shader::usse::RegisterBank::TEMP;
-    uint16_t num = 0;
+    uint16_t num = 0; // 32-bit register index (0..127)
 
     bool is_ext() const {
         return bank == shader::usse::RegisterBank::INTERNAL ||
-               bank == shader::usse::RegisterBank::INDEX ||
-               bank == shader::usse::RegisterBank::PREDICATE ||
-               bank == shader::usse::RegisterBank::SPECIAL;
+               bank == shader::usse::RegisterBank::SPECIAL ||
+               bank == shader::usse::RegisterBank::GLOBAL ||
+               bank == shader::usse::RegisterBank::INDEX;
     }
 
     uint8_t bank_bits() const {
         return static_cast<uint8_t>(bank) & 0x3u;
     }
+
+    // SGX543 6-bit register fields address 64-bit (2x32-bit) slots for unified banks (r, o, pa, sa),
+    // and raw slot indices for internal/special/global/index banks.
+    uint8_t reg6() const {
+        if (!is_ext()) {
+            return static_cast<uint8_t>((num >> 1) & 0x3Fu);
+        }
+        return static_cast<uint8_t>(num & 0x3Fu);
+    }
+
+    uint8_t reg7() const {
+        return static_cast<uint8_t>(num & 0x7Fu);
+    }
 };
+
+// Build 12-bit V32NMAD/V16NMAD src1 swizzle (4 x 3-bit lane selectors)
+inline constexpr uint16_t make_vnmad_swiz1(uint8_t x, uint8_t y, uint8_t z, uint8_t w) {
+    return static_cast<uint16_t>(
+        ((x & 0x7u) << 0) |
+        ((y & 0x7u) << 3) |
+        ((z & 0x7u) << 6) |
+        ((w & 0x7u) << 9));
+}
+
+constexpr uint16_t VNMAD_SWIZ_XYZW = make_vnmad_swiz1(0, 1, 2, 3);
+constexpr uint16_t VNMAD_SWIZ_XXXX = make_vnmad_swiz1(0, 0, 0, 0);
+constexpr uint16_t VNMAD_SWIZ_YYYY = make_vnmad_swiz1(1, 1, 1, 1);
+constexpr uint16_t VNMAD_SWIZ_ZZZZ = make_vnmad_swiz1(2, 2, 2, 2);
+constexpr uint16_t VNMAD_SWIZ_WWWW = make_vnmad_swiz1(3, 3, 3, 3);
 
 uint64_t encode_nop();
 uint64_t encode_phas(bool end, uint8_t temp_count);
@@ -52,8 +80,10 @@ uint64_t encode_vmov(
     bool end,
     uint8_t write_mask,
     RegRef dst,
-    RegRef src0,
-    uint16_t swizzle4 = 0xE4);
+    RegRef src1,
+    uint8_t move_data_type = 5,
+    uint8_t src0_swiz = 0x4,
+    uint8_t repeat_count = 0);
 
 uint64_t encode_vnmad(
     bool is_f16,
@@ -63,8 +93,8 @@ uint64_t encode_vnmad(
     RegRef dst,
     RegRef src1,
     RegRef src2,
-    uint16_t src1_swiz = 0xE4,
-    uint8_t src2_swiz = 0xE4 & 0xF,
+    uint16_t src1_swiz = VNMAD_SWIZ_XYZW,
+    uint8_t src2_swiz = 0x4,
     uint8_t src1_mod = 0,
     uint8_t src2_mod = 0);
 
@@ -75,7 +105,10 @@ uint64_t encode_vmad2(
     RegRef dst,
     RegRef src0,
     RegRef src1,
-    RegRef src2);
+    RegRef src2,
+    uint8_t src0_swiz = 0,
+    uint8_t src1_swiz = 0,
+    uint8_t src2_swiz = 0);
 
 uint64_t encode_vdp(
     shader::usse::ExtPredicate pred,
@@ -90,11 +123,11 @@ uint64_t encode_vdp(
 uint64_t encode_vcomp(
     shader::usse::ExtPredicate pred,
     shader::usse::VCompOp2 op2,
-    shader::usse::VCompOpExt op_ext,
     bool end,
     uint8_t write_mask,
     RegRef dst,
     RegRef src1,
+    uint8_t src_comp = 0,
     bool is_f16 = false);
 
 uint64_t encode_vpck(

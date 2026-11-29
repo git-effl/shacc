@@ -249,7 +249,9 @@ std::vector<uint8_t> GxpBuilder::build(
         vv.vertex_outputs2 = vo2;
         w.append(vv);
     } else {
-        vv.output_param_type = ir.outputs.empty() ? SCE_GXM_PARAMETER_TYPE_F16 : map_param_type(ir.outputs[0].prec);
+        vv.output_param_type = (ir.uses_depth && !ir.uses_frag_color)
+                                   ? SCE_GXM_PARAMETER_TYPE_F32
+                                   : SCE_GXM_PARAMETER_TYPE_F16;
         vv.output_comp_count = ir.outputs.empty() ? 4 : ir.outputs[0].comp_count;
         vv.varyings_count = static_cast<uint16_t>(ir.inputs.size());
         const size_t vv_pos = w.append(vv);

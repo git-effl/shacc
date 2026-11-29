@@ -38,10 +38,15 @@ bool parse_builtin_vector_or_matrix(const std::string &name, TypeSpec &out) {
     };
     static const Prefix prefixes[] = {
         {"float", BaseKind::Float},
+        {"double", BaseKind::Float},
         {"half", BaseKind::Half},
         {"fixed", BaseKind::Fixed},
         {"int", BaseKind::Int},
         {"uint", BaseKind::UInt},
+        {"short", BaseKind::Int},
+        {"ushort", BaseKind::UInt},
+        {"char", BaseKind::Int},
+        {"uchar", BaseKind::UInt},
         {"bool", BaseKind::Bool},
     };
     for (const auto &p : prefixes) {
@@ -78,6 +83,13 @@ SemanticInfo parse_semantic_name(const std::string &raw) {
     SemanticInfo info;
     std::string up = to_upper(raw);
 
+    if (up.size() > 5 && up.compare(up.size() - 5, 5, "_HALF") == 0) {
+        info.is_half = true;
+        up.resize(up.size() - 5);
+    } else if (up.size() > 5 && up.compare(up.size() - 5, 5, "_FX10") == 0) {
+        up.resize(up.size() - 5);
+    }
+
     // Split trailing digits
     size_t split = up.size();
     while (split > 0 && std::isdigit(static_cast<unsigned char>(up[split - 1]))) {
@@ -93,6 +105,17 @@ SemanticInfo parse_semantic_name(const std::string &raw) {
         info.semantic = SCE_SHACCCG_PARAMETER_SEMANTIC_NORMAL;
     } else if (stem == "TEXCOORD") {
         info.semantic = SCE_SHACCCG_PARAMETER_SEMANTIC_TEXCOORD;
+    } else if (stem == "SPRITECOORD" || stem == "PSPRITECOORD") {
+        info.is_sprite_coord = true;
+        info.semantic = SCE_SHACCCG_PARAMETER_SEMANTIC_TEXCOORD;
+        info.index = 9;
+    } else if (stem == "CLP" || stem == "CLIP") {
+        info.is_clip = true;
+        info.semantic = SCE_SHACCCG_PARAMETER_SEMANTIC_TEXCOORD;
+        info.index = idx;
+    } else if (stem == "VFACE" || stem == "FACE") {
+        info.is_vface = true;
+        info.semantic = SCE_SHACCCG_PARAMETER_SEMANTIC_ATTR;
     } else if (stem == "COLOR" || stem == "COL" || stem == "SV_TARGET") {
         info.semantic = SCE_SHACCCG_PARAMETER_SEMANTIC_COLOR;
     } else if (stem == "DIFFUSE") {
@@ -198,15 +221,24 @@ bool Parser::is_type_token(const Token &tok) const {
     switch (tok.kind) {
     case TokenKind::KwVoid:
     case TokenKind::KwBool:
+    case TokenKind::KwChar:
+    case TokenKind::KwUChar:
+    case TokenKind::KwShort:
+    case TokenKind::KwUShort:
     case TokenKind::KwInt:
     case TokenKind::KwUInt:
+    case TokenKind::KwUnsigned:
     case TokenKind::KwFloat:
+    case TokenKind::KwDouble:
     case TokenKind::KwHalf:
     case TokenKind::KwFixed:
+    case TokenKind::KwSampler:
     case TokenKind::KwSampler1D:
     case TokenKind::KwSampler2D:
     case TokenKind::KwSampler3D:
     case TokenKind::KwSamplerCube:
+    case TokenKind::KwSamplerRect:
+    case TokenKind::KwSampler2DShadow:
         return true;
     case TokenKind::Ident: {
         TypeSpec tmp;
@@ -225,16 +257,41 @@ bool Parser::is_type_token(const Token &tok) const {
 
 bool Parser::try_parse_type(TypeSpec &out) {
     out = TypeSpec{};
+    if (match(TokenKind::KwUnsigned)) {
+        const Token &nxt = peek();
+        if (nxt.kind == TokenKind::KwInt || nxt.kind == TokenKind::KwShort || nxt.kind == TokenKind::KwChar) {
+            out.base = BaseKind::UInt;
+            ++pos_;
+            return true;
+        }
+        if (nxt.kind == TokenKind::Ident && parse_builtin_vector_or_matrix(nxt.text, out)) {
+            if (out.base == BaseKind::Int) {
+                out.base = BaseKind::UInt;
+            }
+            ++pos_;
+            return true;
+        }
+        out.base = BaseKind::UInt;
+        return true;
+    }
     const Token &tok = peek();
     switch (tok.kind) {
     case TokenKind::KwVoid: out.base = BaseKind::Void; ++pos_; return true;
     case TokenKind::KwBool: out.base = BaseKind::Bool; ++pos_; return true;
+    case TokenKind::KwChar:
+    case TokenKind::KwShort:
     case TokenKind::KwInt: out.base = BaseKind::Int; ++pos_; return true;
+    case TokenKind::KwUChar:
+    case TokenKind::KwUShort:
     case TokenKind::KwUInt: out.base = BaseKind::UInt; ++pos_; return true;
+    case TokenKind::KwDouble:
     case TokenKind::KwFloat: out.base = BaseKind::Float; ++pos_; return true;
     case TokenKind::KwHalf: out.base = BaseKind::Half; ++pos_; return true;
     case TokenKind::KwFixed: out.base = BaseKind::Fixed; ++pos_; return true;
     case TokenKind::KwSampler1D: out.base = BaseKind::Sampler1D; ++pos_; return true;
+    case TokenKind::KwSampler:
+    case TokenKind::KwSamplerRect:
+    case TokenKind::KwSampler2DShadow:
     case TokenKind::KwSampler2D: out.base = BaseKind::Sampler2D; ++pos_; return true;
     case TokenKind::KwSampler3D: out.base = BaseKind::Sampler3D; ++pos_; return true;
     case TokenKind::KwSamplerCube: out.base = BaseKind::SamplerCube; ++pos_; return true;
@@ -258,6 +315,68 @@ bool Parser::try_parse_type(TypeSpec &out) {
             }
         }
         return false;
+    }
+    default:
+        return false;
+    }
+}
+
+bool Parser::eval_const_int_expr(const Expr &expr, int64_t &out) const {
+    switch (expr.kind) {
+    case Expr::Kind::IntLit:
+        out = expr.int_val;
+        return true;
+    case Expr::Kind::BoolLit:
+        out = expr.bool_val ? 1 : 0;
+        return true;
+    case Expr::Kind::Ident: {
+        auto it = const_ints_.find(expr.name);
+        if (it != const_ints_.end()) {
+            out = it->second;
+            return true;
+        }
+        return false;
+    }
+    case Expr::Kind::Cast:
+        return expr.lhs ? eval_const_int_expr(*expr.lhs, out) : false;
+    case Expr::Kind::Unary: {
+        int64_t v = 0;
+        if (!expr.lhs || !eval_const_int_expr(*expr.lhs, v)) return false;
+        if (expr.op == "-") { out = -v; return true; }
+        if (expr.op == "+") { out = v; return true; }
+        if (expr.op == "!") { out = (v == 0) ? 1 : 0; return true; }
+        if (expr.op == "~") { out = ~v; return true; }
+        return false;
+    }
+    case Expr::Kind::Binary: {
+        int64_t a = 0, b = 0;
+        if (!expr.lhs || !expr.rhs) return false;
+        if (!eval_const_int_expr(*expr.lhs, a) || !eval_const_int_expr(*expr.rhs, b)) return false;
+        if (expr.op == "+") { out = a + b; return true; }
+        if (expr.op == "-") { out = a - b; return true; }
+        if (expr.op == "*") { out = a * b; return true; }
+        if (expr.op == "/" && b != 0) { out = a / b; return true; }
+        if (expr.op == "%" && b != 0) { out = a % b; return true; }
+        if (expr.op == "<<") { out = a << b; return true; }
+        if (expr.op == ">>") { out = a >> b; return true; }
+        if (expr.op == "&") { out = a & b; return true; }
+        if (expr.op == "|") { out = a | b; return true; }
+        if (expr.op == "^") { out = a ^ b; return true; }
+        if (expr.op == "<") { out = a < b ? 1 : 0; return true; }
+        if (expr.op == "<=") { out = a <= b ? 1 : 0; return true; }
+        if (expr.op == ">") { out = a > b ? 1 : 0; return true; }
+        if (expr.op == ">=") { out = a >= b ? 1 : 0; return true; }
+        if (expr.op == "==") { out = a == b ? 1 : 0; return true; }
+        if (expr.op == "!=") { out = a != b ? 1 : 0; return true; }
+        if (expr.op == "&&") { out = (a && b) ? 1 : 0; return true; }
+        if (expr.op == "||") { out = (a || b) ? 1 : 0; return true; }
+        return false;
+    }
+    case Expr::Kind::Ternary: {
+        int64_t c = 0;
+        if (!expr.cond || !eval_const_int_expr(*expr.cond, c)) return false;
+        return c ? (expr.lhs && eval_const_int_expr(*expr.lhs, out))
+                 : (expr.rhs && eval_const_int_expr(*expr.rhs, out));
     }
     default:
         return false;
@@ -313,6 +432,13 @@ void Parser::parse_semantic_opt(SemanticInfo &out) {
                 out.register_index = parsed.register_index;
                 out.is_uniform_buffer = parsed.is_uniform_buffer;
             }
+            if (parsed.is_half) out.is_half = true;
+            if (parsed.is_sprite_coord) out.is_sprite_coord = true;
+            if (parsed.is_clip) {
+                out.is_clip = true;
+                out.index = parsed.index;
+            }
+            if (parsed.is_vface) out.is_vface = true;
             ++pos_;
         } else {
             error_at(peek(), "expected semantic identifier after ':'");
@@ -324,9 +450,14 @@ void Parser::parse_semantic_opt(SemanticInfo &out) {
 uint32_t Parser::parse_array_suffix_opt() {
     uint32_t count = 0;
     if (match(TokenKind::LBracket)) {
-        if (check(TokenKind::IntLit)) {
-            count = static_cast<uint32_t>(peek().int_val > 0 ? peek().int_val : 1);
-            ++pos_;
+        if (!check(TokenKind::RBracket)) {
+            auto sz_expr = parse_ternary();
+            int64_t val = 0;
+            if (sz_expr && eval_const_int_expr(*sz_expr, val) && val > 0) {
+                count = static_cast<uint32_t>(val);
+            } else {
+                count = 1;
+            }
         } else {
             count = 1;
         }
@@ -338,6 +469,7 @@ uint32_t Parser::parse_array_suffix_opt() {
 AstModule Parser::parse(const std::vector<Token> &tokens) {
     tokens_ = &tokens;
     pos_ = 0;
+    const_ints_.clear();
     diagnostics_.clear();
     has_errors_ = false;
 
@@ -526,30 +658,34 @@ void Parser::parse_global_or_func(AstModule &mod) {
                 ParamDecl p;
                 p.loc = peek().loc;
                 bool pu = false, pc = false, ps = false;
-                while (true) {
-                    if (match(TokenKind::KwIn)) {
-                        p.direction = SCE_SHACCCG_PARAMETER_DIRECTION_IN;
-                    } else if (match(TokenKind::KwOut)) {
-                        p.direction = SCE_SHACCCG_PARAMETER_DIRECTION_OUT;
-                    } else if (match(TokenKind::KwInOut)) {
-                        p.direction = SCE_SHACCCG_PARAMETER_DIRECTION_INOUT;
-                    } else if (match(TokenKind::KwUniform)) {
-                        pu = true;
-                    } else if (match(TokenKind::KwConst)) {
-                        pc = true;
-                    } else if (match(TokenKind::KwStatic)) {
-                        ps = true;
-                    } else {
-                        break;
+                auto consume_param_quals = [&]() {
+                    while (true) {
+                        if (match(TokenKind::KwIn)) {
+                            p.direction = SCE_SHACCCG_PARAMETER_DIRECTION_IN;
+                        } else if (match(TokenKind::KwOut)) {
+                            p.direction = SCE_SHACCCG_PARAMETER_DIRECTION_OUT;
+                        } else if (match(TokenKind::KwInOut)) {
+                            p.direction = SCE_SHACCCG_PARAMETER_DIRECTION_INOUT;
+                        } else if (match(TokenKind::KwUniform)) {
+                            pu = true;
+                        } else if (match(TokenKind::KwConst)) {
+                            pc = true;
+                        } else if (match(TokenKind::KwStatic)) {
+                            ps = true;
+                        } else {
+                            break;
+                        }
                     }
-                }
-                (void)ps;
-                p.is_uniform = pu;
-                p.is_const = pc;
+                };
+                consume_param_quals();
                 if (!try_parse_type(p.type)) {
                     error_at(peek(), "expected parameter type");
                     break;
                 }
+                consume_param_quals();
+                (void)ps;
+                p.is_uniform = pu;
+                p.is_const = pc;
                 if (check(TokenKind::Ident)) {
                     p.name = peek().text;
                     ++pos_;
@@ -559,7 +695,9 @@ void Parser::parse_global_or_func(AstModule &mod) {
                     p.type.array_size = arr;
                 }
                 parse_semantic_opt(p.semantic);
-                fn.params.push_back(std::move(p));
+                if (!(p.type.is_void() && p.name.empty())) {
+                    fn.params.push_back(std::move(p));
+                }
                 if (!match(TokenKind::Comma)) {
                     break;
                 }
@@ -594,6 +732,12 @@ void Parser::parse_global_or_func(AstModule &mod) {
         parse_semantic_opt(g.semantic);
         if (match(TokenKind::Assign)) {
             g.init_expr = parse_assign();
+            if (g.is_const && g.init_expr) {
+                int64_t cval = 0;
+                if (eval_const_int_expr(*g.init_expr, cval)) {
+                    const_ints_[g.name] = cval;
+                }
+            }
         }
         mod.globals.push_back(std::move(g));
 
@@ -1131,6 +1275,26 @@ std::unique_ptr<Expr> Parser::parse_primary() {
     }
     if (match(TokenKind::LParen)) {
         auto e = parse_expr();
+        expect(TokenKind::RParen, "expected ')'");
+        return e;
+    }
+
+    // bit_cast<T>(expr)
+    if (check(TokenKind::Ident) && peek().text == "bit_cast" && peek(1).kind == TokenKind::Lt) {
+        SourceLoc loc = peek().loc;
+        ++pos_;
+        expect(TokenKind::Lt, "expected '<'");
+        TypeSpec ct;
+        if (!try_parse_type(ct)) {
+            error_at(peek(), "expected target type in bit_cast");
+        }
+        expect(TokenKind::Gt, "expected '>'");
+        expect(TokenKind::LParen, "expected '('");
+        auto e = std::make_unique<Expr>();
+        e->kind = Expr::Kind::Cast;
+        e->loc = loc;
+        e->cast_type = ct;
+        e->lhs = parse_expr();
         expect(TokenKind::RParen, "expected ')'");
         return e;
     }

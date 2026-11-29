@@ -226,6 +226,7 @@ Lowerer::VarSlot Lowerer::create_input_slot(const std::string &name, const TypeS
     iv.name = name;
     iv.semantic = sem.semantic;
     iv.semantic_index = sem.index;
+    ir_.total_pa_regs = (ir_.total_pa_regs + 1u) & ~1u;
     iv.pa_offset = ir_.total_pa_regs;
     iv.comp_count = type.cols > 0 ? type.cols : 4;
     iv.prec = prec_for(type);
@@ -272,7 +273,22 @@ Lowerer::VarSlot Lowerer::create_output_slot(const std::string &name, const Type
     ov.semantic_index = sem.index;
     ov.comp_count = type.cols > 0 ? type.cols : 4;
     ov.prec = prec_for(type);
-    ov.out_offset = static_cast<uint32_t>(ir_.outputs.size()) * 4;
+    if (ir_.profile == SCE_SHACCCG_PROFILE_VP) {
+        if (sem.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_POSITION) {
+            ov.out_offset = 0;
+        } else {
+            uint32_t next_off = 4;
+            for (const auto &existing : ir_.outputs) {
+                if (existing.semantic != SCE_SHACCCG_PARAMETER_SEMANTIC_POSITION) {
+                    uint32_t aligned = (static_cast<uint32_t>(existing.comp_count) + 3u) & ~3u;
+                    next_off = std::max(next_off, existing.out_offset + std::max<uint32_t>(4u, aligned));
+                }
+            }
+            ov.out_offset = next_off;
+        }
+    } else {
+        ov.out_offset = 0;
+    }
 
     if (ir_.profile == SCE_SHACCCG_PROFILE_FP) {
         if (sem.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_DEPTH) {
@@ -844,7 +860,7 @@ IrModule Lowerer::lower(const AstModule &ast, const std::string &entry_name, Sce
                 p.name, p.type, SCE_SHACCCG_PARAMETER_DIRECTION_INOUT,
                 SCE_SHACCCG_PARAMETER_VARIABILITY_VARYING, p.semantic, 0, 0));
         } else {
-            uint32_t pa_before = ir_.total_pa_regs;
+            uint32_t pa_before = (ir_.total_pa_regs + 1u) & ~1u;
             VarSlot slot = create_input_slot(p.name, p.type, p.semantic);
             bind_var(p.name, slot);
             ir_.reflect_params.push_back(build_reflect_param(
@@ -1929,8 +1945,8 @@ Lowerer::Value Lowerer::lower_call(const Expr &call) {
     // Handle intrinsic with out-parameters before argument evaluation writeback
     if (to_lower_str(call.name) == "sincos" && call.args.size() >= 3) {
         Value angle = lower_expr(*call.args[0]);
-        Value s = emit_unop(IrOp::Sin, angle);
-        Value c = emit_unop(IrOp::Cos, angle);
+        Value s = lower_trig(angle, false, call.loc);
+        Value c = lower_trig(angle, true, call.loc);
         assign_to_lvalue(*call.args[1], "=", s, call.loc);
         assign_to_lvalue(*call.args[2], "=", c, call.loc);
         return emit_const(0, 0, 0, 0, 1);
@@ -2167,10 +2183,10 @@ Lowerer::Value Lowerer::lower_builtin_call(const std::string &name, const std::v
     if (lname == "sqrt" && !args.empty()) return emit_unop(IrOp::Sqrt, args[0]);
     if ((lname == "rsqrt" || lname == "inversesqrt") && !args.empty()) return emit_unop(IrOp::Rsq, args[0]);
     if (lname == "rcp" && !args.empty()) return emit_unop(IrOp::Rcp, args[0]);
-    if (lname == "sin" && !args.empty()) return emit_unop(IrOp::Sin, args[0]);
-    if (lname == "cos" && !args.empty()) return emit_unop(IrOp::Cos, args[0]);
+    if (lname == "sin" && !args.empty()) return lower_trig(args[0], false, loc);
+    if (lname == "cos" && !args.empty()) return lower_trig(args[0], true, loc);
     if (lname == "tan" && !args.empty()) {
-        return emit_binop(IrOp::Div, emit_unop(IrOp::Sin, args[0]), emit_unop(IrOp::Cos, args[0]), loc);
+        return emit_binop(IrOp::Div, lower_trig(args[0], false, loc), lower_trig(args[0], true, loc), loc);
     }
     if (lname == "exp2" && !args.empty()) return emit_unop(IrOp::Exp2, args[0]);
     if (lname == "log2" && !args.empty()) return emit_unop(IrOp::Log2, args[0]);
@@ -2407,6 +2423,38 @@ Lowerer::Value Lowerer::lower_builtin_call(const std::string &name, const std::v
 
     error(loc, "unsupported function or intrinsic '" + name + "'");
     return emit_const(0, 0, 0, 0, 4);
+}
+
+Lowerer::Value Lowerer::lower_trig(const Value &angle, bool is_cos, const SourceLoc &loc) {
+    // Clean-room triangle-wave domain fold to [-pi/2, pi/2] + degree-9 odd minimax polynomial
+    // (derived from Mesa 3D range reduction + Cephes/minimax odd sin approximation).
+    const uint8_t c = angle.type.cols > 0 ? angle.type.cols : 1;
+    const Precision p = angle.prec;
+    Value inv_2pi = emit_const(0.159154943f, 0.159154943f, 0.159154943f, 0.159154943f, c, p);
+    Value two_pi = emit_const(6.283185307f, 6.283185307f, 6.283185307f, 6.283185307f, c, p);
+    Value qtr = emit_const(0.25f, 0.25f, 0.25f, 0.25f, c, p);
+    Value half = emit_const(0.5f, 0.5f, 0.5f, 0.5f, c, p);
+
+    Value u = emit_binop(IrOp::Mul, angle, inv_2pi, loc);
+    if (!is_cos) {
+        u = emit_binop(IrOp::Sub, u, qtr, loc);
+    }
+    Value f = emit_unop(IrOp::Frac, u);
+    Value tri = emit_binop(IrOp::Sub, emit_unop(IrOp::Abs, emit_binop(IrOp::Sub, f, half, loc)), qtr, loc);
+    Value x = emit_binop(IrOp::Mul, tri, two_pi, loc);
+    Value x2 = emit_binop(IrOp::Mul, x, x, loc);
+
+    Value c4 = emit_const(2.6019030e-6f, 2.6019030e-6f, 2.6019030e-6f, 2.6019030e-6f, c, p);
+    Value c3 = emit_const(-1.9807419e-4f, -1.9807419e-4f, -1.9807419e-4f, -1.9807419e-4f, c, p);
+    Value c2 = emit_const(8.3330251e-3f, 8.3330251e-3f, 8.3330251e-3f, 8.3330251e-3f, c, p);
+    Value c1 = emit_const(-0.16666657f, -0.16666657f, -0.16666657f, -0.16666657f, c, p);
+    Value one = emit_const(1.0f, 1.0f, 1.0f, 1.0f, c, p);
+
+    Value poly = emit_binop(IrOp::Add, c3, emit_binop(IrOp::Mul, c4, x2, loc), loc);
+    poly = emit_binop(IrOp::Add, c2, emit_binop(IrOp::Mul, poly, x2, loc), loc);
+    poly = emit_binop(IrOp::Add, c1, emit_binop(IrOp::Mul, poly, x2, loc), loc);
+    poly = emit_binop(IrOp::Add, one, emit_binop(IrOp::Mul, poly, x2, loc), loc);
+    return emit_binop(IrOp::Mul, x, poly, loc);
 }
 
 } // namespace shacc::frontend

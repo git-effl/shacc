@@ -131,6 +131,7 @@ private:
     Value lower_mul(const Value &lhs, const Value &rhs, const SourceLoc &loc);
     Value lower_call(const Expr &call);
     Value lower_builtin_call(const std::string &name, const std::vector<Value> &args, const SourceLoc &loc);
+    Value lower_trig(const Value &angle, bool is_cos, const SourceLoc &loc);
     Value lower_constructor(const TypeSpec &ty, const std::vector<Value> &args, const SourceLoc &loc);
     const FuncDecl *find_function(const std::string &name, size_t arg_count) const;
 };

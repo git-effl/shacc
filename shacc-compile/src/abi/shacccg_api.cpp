@@ -27,10 +27,12 @@
 
 #include <util/types.h>
 
+#include <cstddef>
 #include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 struct SceShaccCgParameterImpl {
@@ -60,12 +62,32 @@ struct SceShaccCgParameterImpl {
 
 namespace {
 
+constexpr uint32_t COMPILE_RECORD_MAGIC = 0x53484347u; // 'SHCG'
+
 struct CompileInternalState {
     shacc::Arena *arena = nullptr;
-    SceShaccCgCompileOutput output{};
     SceShaccCgParameterImpl *first_param = nullptr;
     std::vector<SceShaccCgParameterImpl *> flat_params;
+    std::unordered_map<std::string, const SceShaccCgSourceFile *> diag_files;
 };
+
+struct CompileOutputRecord {
+    uint32_t magic = 0;
+    CompileInternalState *state = nullptr;
+    SceShaccCgCompileOutput public_output{};
+};
+
+CompileOutputRecord *recover_record(const SceShaccCgCompileOutput *output) {
+    if (!output) {
+        return nullptr;
+    }
+    const auto *base = reinterpret_cast<const uint8_t *>(output) - offsetof(CompileOutputRecord, public_output);
+    auto *rec = const_cast<CompileOutputRecord *>(reinterpret_cast<const CompileOutputRecord *>(base));
+    if (rec->magic != COMPILE_RECORD_MAGIC || !rec->state) {
+        return nullptr;
+    }
+    return rec;
+}
 
 shacc::AllocatorCallbacks g_allocator{};
 
@@ -166,6 +188,102 @@ const char *default_locate_file(
     return fileName;
 }
 
+const char *default_absolute_path(
+    const char *fileName,
+    const SceShaccCgSourceLocation *includedFrom,
+    const SceShaccCgCompileOptions *compileOptions) {
+    (void)includedFrom;
+    (void)compileOptions;
+    return fileName;
+}
+
+void default_release_file_name(
+    const char *fileName,
+    const SceShaccCgCompileOptions *compileOptions) {
+    (void)fileName;
+    (void)compileOptions;
+}
+
+int32_t default_file_date(
+    const SceShaccCgSourceFile *file,
+    const SceShaccCgSourceLocation *includedFrom,
+    const SceShaccCgCompileOptions *compileOptions,
+    int64_t *timeLastStatusChange,
+    int64_t *timeLastModified) {
+    (void)file;
+    (void)includedFrom;
+    (void)compileOptions;
+    if (timeLastStatusChange) *timeLastStatusChange = 0;
+    if (timeLastModified) *timeLastModified = 0;
+    return 0;
+}
+
+SceShaccCgSourceFile *trivial_open_file(
+    const char *fileName,
+    const SceShaccCgSourceLocation *includedFrom,
+    const SceShaccCgCompileOptions *compileOptions,
+    const char **errorString) {
+    (void)fileName;
+    (void)includedFrom;
+    (void)compileOptions;
+    if (errorString) {
+        *errorString = "no file system callback configured";
+    }
+    return nullptr;
+}
+
+void trivial_release_file(
+    const SceShaccCgSourceFile *file,
+    const SceShaccCgCompileOptions *compileOptions) {
+    (void)file;
+    (void)compileOptions;
+}
+
+const char *trivial_locate_file(
+    const char *fileName,
+    const SceShaccCgSourceLocation *includedFrom,
+    uint32_t searchPathCount,
+    const char *const *searchPaths,
+    const SceShaccCgCompileOptions *compileOptions,
+    const char **errorString) {
+    (void)includedFrom;
+    (void)searchPathCount;
+    (void)searchPaths;
+    (void)compileOptions;
+    (void)errorString;
+    return fileName;
+}
+
+const SceShaccCgSourceFile *intern_diag_file(CompileInternalState &state, const std::string &name) {
+    auto it = state.diag_files.find(name);
+    if (it != state.diag_files.end()) {
+        return it->second;
+    }
+    auto *sf = state.arena->make<SceShaccCgSourceFile>();
+    if (!sf) {
+        return nullptr;
+    }
+    sf->fileName = state.arena->strdup(name.empty() ? "<unknown>" : name);
+    sf->text = nullptr;
+    sf->size = 0;
+    state.diag_files.emplace(name, sf);
+    return sf;
+}
+
+bool is_warning_suppressed(const SceShaccCgCompileOptions *options, uint32_t code) {
+    if (!options) {
+        return false;
+    }
+    if (options->suppressedWarnings && options->suppressedWarningsCount > 0) {
+        for (uint32_t i = 0; i < options->suppressedWarningsCount; ++i) {
+            if (options->suppressedWarnings[i] == code) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 SceShaccCgParameterImpl *materialize_param(
     shacc::Arena &arena,
     const shacc::frontend::IrReflectParam &src,
@@ -205,15 +323,21 @@ SceShaccCgParameterImpl *materialize_param(
     // Array elements
     if (src.array_size > 0) {
         p->array_elems = arena.alloc_array<SceShaccCgParameterImpl *>(src.array_size);
-        uint32_t stride = src.rows * src.cols;
+        bool elem_is_sampler = (src.base_type == SCE_SHACCCG_BASE_TYPE_SAMPLER1D ||
+                                src.base_type == SCE_SHACCCG_BASE_TYPE_SAMPLER2D ||
+                                src.base_type == SCE_SHACCCG_BASE_TYPE_SAMPLER3D ||
+                                src.base_type == SCE_SHACCCG_BASE_TYPE_SAMPLERCUBE);
+        uint32_t stride = elem_is_sampler ? 1u : (src.rows * src.cols);
         for (uint32_t i = 0; i < src.array_size; ++i) {
             auto *elem = arena.make<SceShaccCgParameterImpl>(*p);
             elem->array_size = 0;
             elem->array_elems = nullptr;
             elem->next = nullptr;
-            elem->param_class = (src.rows > 1)
-                                    ? SCE_SHACCCG_PARAMETER_CLASS_MATRIX
-                                    : (src.cols > 1 ? SCE_SHACCCG_PARAMETER_CLASS_VECTOR : SCE_SHACCCG_PARAMETER_CLASS_SCALAR);
+            elem->param_class = elem_is_sampler
+                                    ? SCE_SHACCCG_PARAMETER_CLASS_SAMPLER
+                                    : ((src.rows > 1)
+                                           ? SCE_SHACCCG_PARAMETER_CLASS_MATRIX
+                                           : (src.cols > 1 ? SCE_SHACCCG_PARAMETER_CLASS_VECTOR : SCE_SHACCCG_PARAMETER_CLASS_SCALAR));
             elem->resource_index = src.resource_index + i * stride;
             std::string ename = src.name + "[" + std::to_string(i) + "]";
             elem->name = arena.strdup(ename);
@@ -257,9 +381,9 @@ int32_t sceShaccCgInitializeCompileOptions(SceShaccCgCompileOptions *options) {
     std::memset(options, 0, sizeof(SceShaccCgCompileOptions));
     options->targetProfile = SCE_SHACCCG_PROFILE_VP;
     options->entryFunctionName = "main";
-    options->optimizationLevel = 3;
-    options->targetVersion = SCE_SHACCCG_TRGVER_DEFAULT;
     options->locale = SCE_SHACCCG_ENGLISH;
+    options->optimizationLevel = 3;
+    options->warningLevel = 1;
     return 0;
 }
 
@@ -267,17 +391,26 @@ int32_t sceShaccCgSetDefaultOptions(SceShaccCgCompileOptions *options) {
     return sceShaccCgInitializeCompileOptions(options);
 }
 
-int32_t sceShaccCgInitializeCallbackList(SceShaccCgCallbackList *callbacks, SceShaccCgCallbackDefaults defaults) {
+void sceShaccCgInitializeCallbackList(SceShaccCgCallbackList *callbacks, SceShaccCgCallbackDefaults defaults) {
     if (!callbacks) {
-        return -1;
+        return;
     }
     std::memset(callbacks, 0, sizeof(SceShaccCgCallbackList));
-    if (defaults == SCE_SHACCCG_SYSTEM) {
+    if (defaults == SCE_SHACCCG_SYSTEM_FILES) {
         callbacks->openFile = default_open_file;
         callbacks->releaseFile = default_release_file;
         callbacks->locateFile = default_locate_file;
+        callbacks->absolutePath = default_absolute_path;
+        callbacks->releaseFileName = default_release_file_name;
+        callbacks->fileDate = default_file_date;
+    } else {
+        callbacks->openFile = trivial_open_file;
+        callbacks->releaseFile = trivial_release_file;
+        callbacks->locateFile = trivial_locate_file;
+        callbacks->absolutePath = default_absolute_path;
+        callbacks->releaseFileName = default_release_file_name;
+        callbacks->fileDate = default_file_date;
     }
-    return 0;
 }
 
 int32_t sceShaccCgInitializeCompiler(void) {
@@ -285,6 +418,10 @@ int32_t sceShaccCgInitializeCompiler(void) {
 }
 
 void sceShaccCgReleaseCompiler(void) {
+}
+
+const char *sceShaccCgGetVersionString(void) {
+    return "3.50 (shacc-compile clean-room)";
 }
 
 const SceShaccCgCompileOutput *sceShaccCgCompileProgram(
@@ -298,48 +435,56 @@ const SceShaccCgCompileOutput *sceShaccCgCompileProgram(
     }
     auto *arena = new (arena_mem) shacc::Arena(g_allocator);
     auto *state = arena->make<CompileInternalState>();
-    if (!state) {
+    auto *record = arena->make<CompileOutputRecord>();
+    if (!state || !record) {
+        if (state) state->~CompileInternalState();
         arena->~Arena();
         g_allocator.deallocate(arena);
         return nullptr;
     }
     state->arena = arena;
-    state->output.internalData = state;
+    record->magic = COMPILE_RECORD_MAGIC;
+    record->state = state;
 
     std::vector<shacc::frontend::Diagnostic> all_diags;
     auto finalize_with_diags = [&](bool success, const uint8_t *prog_bytes, uint32_t prog_size) -> const SceShaccCgCompileOutput * {
-        if (success && prog_bytes && prog_size > 0) {
-            state->output.programData = arena->copy_bytes(prog_bytes, prog_size, 16);
-            state->output.programSize = prog_size;
-        }
-        uint32_t emit_count = 0;
-        for (const auto &d : all_diags) {
-            if (options && options->suppressAllWarnings && d.level == SCE_SHACCCG_DIAGNOSTIC_LEVEL_WARNING) {
-                continue;
-            }
-            ++emit_count;
-        }
-        state->output.diagnosticCount = emit_count;
-        if (emit_count > 0) {
-            auto *diag_arr = arena->alloc_array<SceShaccCgDiagnosticMessage>(emit_count);
-            uint32_t wi = 0;
-            for (const auto &d : all_diags) {
-                if (options && options->suppressAllWarnings && d.level == SCE_SHACCCG_DIAGNOSTIC_LEVEL_WARNING) {
+        bool promoted_error = false;
+        std::vector<shacc::frontend::Diagnostic> emitted;
+        emitted.reserve(all_diags.size());
+        for (auto d : all_diags) {
+            if (d.level == SCE_SHACCCG_DIAGNOSTIC_LEVEL_WARNING) {
+                if ((options && options->warningLevel == 0) || is_warning_suppressed(options, d.code)) {
                     continue;
                 }
+                if (options && options->warningsAsErrors) {
+                    d.level = SCE_SHACCCG_DIAGNOSTIC_LEVEL_ERROR;
+                    promoted_error = true;
+                }
+            }
+            emitted.push_back(std::move(d));
+        }
+
+        if (success && !promoted_error && prog_bytes && prog_size > 0) {
+            record->public_output.programData = arena->copy_bytes(prog_bytes, prog_size, 16);
+            record->public_output.programSize = prog_size;
+        }
+        record->public_output.diagnosticCount = static_cast<int32_t>(emitted.size());
+        if (!emitted.empty()) {
+            auto *diag_arr = arena->alloc_array<SceShaccCgDiagnosticMessage>(emitted.size());
+            for (size_t wi = 0; wi < emitted.size(); ++wi) {
+                const auto &d = emitted[wi];
                 auto *loc = arena->make<SceShaccCgSourceLocation>();
-                loc->fileName = arena->strdup(d.loc.file);
+                loc->file = intern_diag_file(*state, d.loc.file);
                 loc->lineNumber = d.loc.line;
                 loc->columnNumber = d.loc.column;
                 diag_arr[wi].level = d.level;
                 diag_arr[wi].code = d.code;
                 diag_arr[wi].location = loc;
                 diag_arr[wi].message = arena->strdup(d.message);
-                ++wi;
             }
-            state->output.diagnostics = diag_arr;
+            record->public_output.diagnostics = diag_arr;
         }
-        return &state->output;
+        return &record->public_output;
     };
 
     if (!options || !options->mainSourceFile) {
@@ -352,10 +497,11 @@ const SceShaccCgCompileOutput *sceShaccCgCompileProgram(
     if (callbacks) {
         effective_cb = *callbacks;
     } else {
-        sceShaccCgInitializeCallbackList(&effective_cb, SCE_SHACCCG_SYSTEM);
+        sceShaccCgInitializeCallbackList(&effective_cb, SCE_SHACCCG_SYSTEM_FILES);
     }
 
-    SceShaccCgSourceLocation root_loc{options->mainSourceFile, 1, 1};
+    SceShaccCgSourceFile root_file{options->mainSourceFile, nullptr, 0};
+    SceShaccCgSourceLocation root_loc{&root_file, 1, 1};
     const char *err_str = nullptr;
     SceShaccCgSourceFile *src_file = nullptr;
     if (effective_cb.openFile) {
@@ -442,22 +588,23 @@ const SceShaccCgCompileOutput *sceShaccCgCompileProgram(
 }
 
 void sceShaccCgDestroyCompileOutput(const SceShaccCgCompileOutput *output) {
-    if (!output || !output->internalData) {
+    CompileOutputRecord *rec = recover_record(output);
+    if (!rec) {
         return;
     }
-    auto *state = static_cast<CompileInternalState *>(output->internalData);
+    CompileInternalState *state = rec->state;
     shacc::Arena *arena = state->arena;
     shacc::AllocatorCallbacks cb = arena->callbacks();
+    rec->magic = 0;
+    rec->state = nullptr;
     state->~CompileInternalState();
     arena->~Arena();
     cb.deallocate(arena);
 }
 
 SceShaccCgParameter sceShaccCgGetFirstParameter(const SceShaccCgCompileOutput *output) {
-    if (!output || !output->internalData) {
-        return nullptr;
-    }
-    return static_cast<const CompileInternalState *>(output->internalData)->first_param;
+    CompileOutputRecord *rec = recover_record(output);
+    return rec ? rec->state->first_param : nullptr;
 }
 
 SceShaccCgParameter sceShaccCgGetNextParameter(SceShaccCgParameter param) {
@@ -465,11 +612,11 @@ SceShaccCgParameter sceShaccCgGetNextParameter(SceShaccCgParameter param) {
 }
 
 SceShaccCgParameter sceShaccCgGetParameterByName(const SceShaccCgCompileOutput *output, const char *name) {
-    if (!output || !output->internalData || !name) {
+    CompileOutputRecord *rec = recover_record(output);
+    if (!rec || !name) {
         return nullptr;
     }
-    const auto *state = static_cast<const CompileInternalState *>(output->internalData);
-    for (auto *p : state->flat_params) {
+    for (auto *p : rec->state->flat_params) {
         if (p->name && std::strcmp(p->name, name) == 0) {
             return p;
         }

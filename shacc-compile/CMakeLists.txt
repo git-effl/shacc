@@ -130,7 +130,11 @@ else()
 
     if(SHACC_BUILD_TESTS)
         enable_testing()
-        add_executable(shacc_tests tests/real_world/test_shacccg.cpp)
+        add_executable(shacc_tests
+            tests/real_world/test_shacccg.cpp
+            ref_vita3k/shader/src/usse_disasm.cpp
+            ref_vita3k/gxm/src/gxp.cpp
+        )
         target_link_libraries(shaccc_tests PRIVATE shacc_core)
         add_test(NAME shacc_unit_tests COMMAND shacc_tests)
     endif()

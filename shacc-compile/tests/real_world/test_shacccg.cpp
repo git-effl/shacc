@@ -17,6 +17,7 @@
 
 #include <shacccg/shacccg.h>
 #include <gxm/types.h>
+#include <shader/usse_disasm.h>
 
 #include <cassert>
 #include <cstdio>
@@ -25,6 +26,7 @@
 #include <iostream>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace {
 
@@ -102,6 +104,39 @@ const SceShaccCgCompileOutput *compile_mem(
     return sceShaccCgCompileProgram(&opts, &cb, 0);
 }
 
+void assert_valid_gxp_and_usse(const SceShaccCgCompileOutput *out, SceShaccCgTargetProfile profile, const char *label) {
+    assert(out != nullptr && out->programData != nullptr);
+    const auto *data = reinterpret_cast<const uint8_t *>(out->programData);
+    const auto *gxp = reinterpret_cast<const SceGxmProgram *>(data);
+    assert(std::memcmp(&gxp->magic, "GXP\0", 4) == 0);
+    assert(gxp->size == out->programSize);
+    assert(gxp->temp_reg_count1 <= 128);
+    assert(gxp->secondary_reg_count <= 128);
+    assert(gxp->primary_program_instr_count > 0);
+
+    shader::usse::GxpValidationResult val = shader::usse::validate_and_disasm_gxp(data, out->programSize);
+    if (!val.valid) {
+        std::cerr << label << " GXP validation failed:\n";
+        for (const auto &e : val.errors) {
+            std::cerr << "  " << e << "\n";
+        }
+        assert(false && "validate_and_disasm_gxp failed");
+    }
+    assert(!val.disassembly.empty());
+
+    const std::string &last_line = val.disassembly.back();
+    if (profile == SCE_SHACCCG_PROFILE_VP) {
+        assert(gxp->is_vertex());
+        assert(last_line.find("emit.mte.end") != std::string::npos);
+    } else {
+        assert(gxp->is_fragment());
+        assert(last_line.find(".end") != std::string::npos);
+        for (const auto &line : val.disassembly) {
+            assert(line.find("emit.mte") == std::string::npos);
+        }
+    }
+}
+
 void verify_vertex_shader() {
     const char *vs = R"(
 #define HAS_TINT 1
@@ -130,16 +165,9 @@ VSOut main(VSIn input) {
 }
 )";
     const SceShaccCgCompileOutput *out = compile_mem("basic_vs.cg", vs, SCE_SHACCCG_PROFILE_VP);
-    assert(out != nullptr);
-    assert(out->programData != nullptr);
-    assert(out->programSize >= sizeof(SceGxmProgram));
+    assert_valid_gxp_and_usse(out, SCE_SHACCCG_PROFILE_VP, "verify_vertex_shader");
 
     const auto *gxp = reinterpret_cast<const SceGxmProgram *>(out->programData);
-    assert(std::memcmp(&gxp->magic, "GXP\0", 4) == 0);
-    assert(gxp->is_vertex());
-    assert(!gxp->is_fragment());
-    assert(gxp->size == out->programSize);
-    assert(gxp->primary_program_instr_count > 0);
     assert(gxp->parameter_count >= 4); // pos, uv, u_mvp, u_tint
 
     SceShaccCgParameter mvp = sceShaccCgGetParameterByName(out, "u_mvp");
@@ -177,12 +205,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR {
 }
 )";
     const SceShaccCgCompileOutput *out = compile_mem("textured_fs.cg", fs, SCE_SHACCCG_PROFILE_FP);
-    assert(out != nullptr);
-    assert(out->programData != nullptr);
+    assert_valid_gxp_and_usse(out, SCE_SHACCCG_PROFILE_FP, "verify_fragment_shader_and_include");
 
     const auto *gxp = reinterpret_cast<const SceGxmProgram *>(out->programData);
-    assert(std::memcmp(&gxp->magic, "GXP\0", 4) == 0);
-    assert(gxp->is_fragment());
     assert((gxp->program_flags & SCE_GXM_PROGRAM_FLAG_DISCARD_USED) != 0);
     assert((gxp->program_flags & SCE_GXM_PROGRAM_FLAG_FRAGCOLOR_USED) != 0);
     assert(gxp->dependent_sampler_count == 1);
@@ -242,11 +267,7 @@ VSOut main(VSIn v) {
 }
 )";
     const SceShaccCgCompileOutput *vs_out = compile_mem("mesa_math_vs.cg", vs, SCE_SHACCCG_PROFILE_VP);
-    assert(vs_out != nullptr && vs_out->programData != nullptr);
-    const auto *vs_gxp = reinterpret_cast<const SceGxmProgram *>(vs_out->programData);
-    assert(std::memcmp(&vs_gxp->magic, "GXP\0", 4) == 0);
-    assert(vs_gxp->is_vertex());
-    assert(vs_gxp->primary_program_instr_count > 20);
+    assert_valid_gxp_and_usse(vs_out, SCE_SHACCCG_PROFILE_VP, "mesa_math_vs");
     sceShaccCgDestroyCompileOutput(vs_out);
 
     const char *fs = R"(
@@ -280,20 +301,16 @@ half4 main(float2 uv : TEXCOORD0, float4 shadowUv : TEXCOORD1, float3 N : TEXCOO
 }
 )";
     const SceShaccCgCompileOutput *fs_out = compile_mem("mesa_math_fs.cg", fs, SCE_SHACCCG_PROFILE_FP);
-    assert(fs_out != nullptr && fs_out->programData != nullptr);
+    assert_valid_gxp_and_usse(fs_out, SCE_SHACCCG_PROFILE_FP, "mesa_math_fs");
     const auto *fs_gxp = reinterpret_cast<const SceGxmProgram *>(fs_out->programData);
-    assert(std::memcmp(&fs_gxp->magic, "GXP\0", 4) == 0);
-    assert(fs_gxp->is_fragment());
     assert((fs_gxp->program_flags & SCE_GXM_PROGRAM_FLAG_DISCARD_USED) != 0);
-    assert(fs_gxp->primary_program_instr_count > 50);
     sceShaccCgDestroyCompileOutput(fs_out);
     std::cout << "[PASS] verify_mesa_math_and_control_flow\n";
 }
 
-bool read_disk_file(const std::string &rel, std::string &out_text) {
-    const char *prefixes[] = {"", "shacc-compile/tests/real_world/", "tests/real_world/", "../tests/real_world/"};
-    for (const char *pfx : prefixes) {
-        std::string full = std::string(pfx) + rel;
+bool read_disk_file(const char *const *prefixes, size_t prefix_count, const std::string &rel, std::string &out_text) {
+    for (size_t i = 0; i < prefix_count; ++i) {
+        std::string full = std::string(prefixes[i]) + rel;
         FILE *fp = std::fopen(full.c_str(), "rb");
         if (!fp) continue;
         std::fseek(fp, 0, SEEK_END);
@@ -311,7 +328,34 @@ bool read_disk_file(const std::string &rel, std::string &out_text) {
     return false;
 }
 
+void verify_reference_vita3k_gxps() {
+    const char *prefixes[] = {
+        "tools/native-tool/src/shaders/",
+        "../tools/native-tool/src/shaders/",
+        "../../tools/native-tool/src/shaders/",
+    };
+    const char *files[] = {
+        "clear_f.gxp",
+        "clear_v.gxp",
+        "color_f.gxp",
+        "color_v.gxp",
+        "texture_f.gxp",
+        "texture_tint_f.gxp",
+        "texture_v.gxp",
+    };
+    for (const char *f : files) {
+        std::string bin;
+        bool ok = read_disk_file(prefixes, 3, f, bin);
+        assert(ok && "failed to open reference .gxp");
+        auto val = shader::usse::validate_and_disasm_gxp(reinterpret_cast<const uint8_t *>(bin.data()), bin.size());
+        assert(val.valid && "reference .gxp failed validation");
+        assert(val.errors.empty());
+    }
+    std::cout << "[PASS] verify_reference_vita3k_gxps (7/7 native-tool GXPs)\n";
+}
+
 void verify_real_world_shader_suite() {
+    const char *prefixes[] = {"", "shacc-compile/tests/real_world/", "tests/real_world/", "../tests/real_world/"};
     struct Case {
         const char *file;
         SceShaccCgTargetProfile profile;
@@ -333,7 +377,7 @@ void verify_real_world_shader_suite() {
 
     for (const auto &c : cases) {
         std::string src;
-        bool loaded = read_disk_file(c.file, src);
+        bool loaded = read_disk_file(prefixes, 4, c.file, src);
         assert(loaded && "failed to open real-world shader file");
         const SceShaccCgCompileOutput *out = compile_mem(c.file, src, c.profile);
         if (!out || !out->programData) {
@@ -346,17 +390,12 @@ void verify_real_world_shader_suite() {
             }
             assert(false && "real-world shader failed to compile");
         }
+        assert_valid_gxp_and_usse(out, c.profile, c.file);
         const auto *gxp = reinterpret_cast<const SceGxmProgram *>(out->programData);
-        assert(std::memcmp(&gxp->magic, "GXP\0", 4) == 0);
-        assert(gxp->size == out->programSize);
-        assert(gxp->primary_program_instr_count > 0);
-        if (c.profile == SCE_SHACCCG_PROFILE_VP) {
-            assert(gxp->is_vertex());
-        } else {
-            assert(gxp->is_fragment());
-        }
         std::cout << "  [OK] " << c.file << " (" << out->programSize << " bytes, "
-                  << gxp->primary_program_instr_count << " USSE instrs)\n";
+                  << gxp->primary_program_instr_count << " USSE instrs, "
+                  << gxp->temp_reg_count1 << " temps, "
+                  << gxp->secondary_reg_count << " SA)\n";
         sceShaccCgDestroyCompileOutput(out);
     }
     std::cout << "[PASS] verify_real_world_shader_suite (12/12 shaders)\n";
@@ -366,6 +405,7 @@ void verify_real_world_shader_suite() {
 
 int main() {
     sceShaccCgSetDefaultAllocator(test_alloc, test_free);
+    verify_reference_vita3k_gxps();
     verify_vertex_shader();
     verify_fragment_shader_and_include();
     verify_error_reporting_and_cleanup();

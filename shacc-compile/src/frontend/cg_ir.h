@@ -89,6 +89,8 @@ struct IrInputVar {
     Precision prec = Precision::Float32;
     bool is_fragment_varying = false;
     uint32_t resource_index = 0;
+    bool is_sprite_coord = false;
+    bool is_half = false;
 };
 
 struct IrOutputVar {
@@ -98,6 +100,8 @@ struct IrOutputVar {
     uint32_t out_offset = 0; // base output slot
     uint8_t comp_count = 4;
     Precision prec = Precision::Float32;
+    bool is_clip = false;
+    uint32_t clip_index = 0;
 };
 
 struct IrUniformVar {

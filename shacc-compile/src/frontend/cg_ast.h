@@ -77,6 +77,10 @@ struct SemanticInfo {
     uint32_t index = 0;
     int32_t register_index = -1; // For register(tN) / register(bN) / TEXUNITN / BUFFERN
     bool is_uniform_buffer = false;
+    bool is_half = false;
+    bool is_sprite_coord = false;
+    bool is_clip = false;
+    bool is_vface = false;
 };
 
 struct Expr {

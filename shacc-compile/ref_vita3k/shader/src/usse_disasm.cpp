@@ -33,9 +33,9 @@ std::string fmt_pred(uint8_t pred) {
     case ExtPredicate::P1: return "p1 ";
     case ExtPredicate::P2: return "p2 ";
     case ExtPredicate::P3: return "p3 ";
-    case ExtPredicate::NEGP0: return "!p0 ";
-    case ExtPredicate::NEGP1: return "!p1 ";
-    case ExtPredicate::NEGP2: return "!p2 ";
+    case ExtPredicate::NEG_P0: return "!p0 ";
+    case ExtPredicate::NEG_P1: return "!p1 ";
+    case ExtPredicate::NEG_P2: return "!p2 ";
     }
     return "";
 }
@@ -45,7 +45,7 @@ std::string fmt_short_pred(uint8_t pred) {
     case ShortPredicate::NONE: return "";
     case ShortPredicate::P0: return "p0 ";
     case ShortPredicate::P1: return "p1 ";
-    case ShortPredicate::NEGP0: return "!p0 ";
+    case ShortPredicate::NEG_P0: return "!p0 ";
     }
     return "";
 }
@@ -59,6 +59,8 @@ std::string fmt_reg(RegisterBank bank, uint32_t num) {
 std::string fmt_mask(uint8_t mask) {
     if ((mask & 0xFu) == 0xFu)
         return "";
+    if ((mask & 0xFu) == 0u)
+        return ".none";
     std::string m = ".";
     if (mask & 1) m += 'x';
     if (mask & 2) m += 'y';
@@ -67,16 +69,14 @@ std::string fmt_mask(uint8_t mask) {
     return m;
 }
 
-std::string fmt_swiz4(uint16_t swiz8) {
-    static const char ch[4] = { 'x', 'y', 'z', 'w' };
-    char buf[6];
-    buf[0] = '.';
-    buf[1] = ch[(swiz8 >> 0) & 3u];
-    buf[2] = ch[(swiz8 >> 2) & 3u];
-    buf[3] = ch[(swiz8 >> 4) & 3u];
-    buf[4] = ch[(swiz8 >> 6) & 3u];
-    buf[5] = '\0';
-    return buf;
+std::string fmt_swiz4_3bit(uint16_t swiz12) {
+    static const char *ch[8] = { "x", "y", "z", "w", "0", "1", "h", "?" };
+    std::string s = ".";
+    s += ch[(swiz12 >> 0) & 7u];
+    s += ch[(swiz12 >> 3) & 7u];
+    s += ch[(swiz12 >> 6) & 7u];
+    s += ch[(swiz12 >> 9) & 7u];
+    return s;
 }
 
 const char *vnmad_name(uint8_t op2, bool f16) {
@@ -149,11 +149,14 @@ std::string disasm_instruction(uint64_t inst, uint32_t pc) {
         const uint8_t s1_mod = static_cast<uint8_t>(get_bits(inst, 37, 2));
         const uint8_t s2_mod = static_cast<uint8_t>(get_bits(inst, 36, 1));
         const uint16_t s1_swz = static_cast<uint16_t>(
-            get_bits(inst, 15, 7) | (get_bits(inst, 34, 2) << 7));
+            get_bits(inst, 15, 7) |
+            (get_bits(inst, 34, 2) << 7) |
+            (get_bits(inst, 50, 1) << 9) |
+            (get_bits(inst, 53, 2) << 10));
         ss << fmt_pred(pred) << vnmad_name(op2, f16) << " "
            << fmt_reg(db, dn) << fmt_mask(mask) << ", "
            << (s1_mod == 1 ? "-" : (s1_mod == 2 ? "|" : ""))
-           << fmt_reg(s1b, s1n) << fmt_swiz4(s1_swz)
+           << fmt_reg(s1b, s1n) << fmt_swiz4_3bit(s1_swz)
            << (s1_mod == 2 ? "|" : "");
         if (op2 != static_cast<uint8_t>(VNMADOp2::FFRC) && op2 != static_cast<uint8_t>(VNMADOp2::FABS)) {
             ss << ", " << (s2_mod ? "-" : "") << fmt_reg(s2b, s2n);
@@ -190,39 +193,38 @@ std::string disasm_instruction(uint64_t inst, uint32_t pc) {
         const bool end = get_bits(inst, 50, 1) != 0;
         const uint8_t op2 = static_cast<uint8_t>(get_bits(inst, 41, 2));
         const uint8_t src_type = static_cast<uint8_t>(get_bits(inst, 39, 2));
+        const uint8_t src_comp = static_cast<uint8_t>(get_bits(inst, 35, 2));
         const auto db = decode_bank(static_cast<uint8_t>(get_bits(inst, 32, 2)), get_bits(inst, 51, 1) != 0);
         const auto s1b = decode_bank(static_cast<uint8_t>(get_bits(inst, 30, 2)), get_bits(inst, 49, 1) != 0);
         const uint32_t dn = static_cast<uint32_t>(get_bits(inst, 21, 7));
         const uint32_t s1n = static_cast<uint32_t>(get_bits(inst, 7, 7));
         const uint8_t mask = static_cast<uint8_t>(get_bits(inst, 0, 4));
         const char *opname = "vrcp";
-        if (src_type == 1 && op2 == 0)
-            opname = "vsin";
-        else if (src_type == 1 && op2 == 1)
-            opname = "vcos";
-        else {
-            switch (static_cast<VCompOp2>(op2)) {
-            case VCompOp2::FRCP: opname = "vrcp"; break;
-            case VCompOp2::FRSQ: opname = "vrsq"; break;
-            case VCompOp2::FLOG: opname = "vlog"; break;
-            case VCompOp2::FEXP: opname = "vexp"; break;
-            }
+        switch (static_cast<VCompOp2>(op2)) {
+        case VCompOp2::FRCP: opname = (src_type == 1) ? "vrcp.f16" : "vrcp.f32"; break;
+        case VCompOp2::FRSQ: opname = (src_type == 1) ? "vrsq.f16" : "vrsq.f32"; break;
+        case VCompOp2::FLOG: opname = (src_type == 1) ? "vlog.f16" : "vlog.f32"; break;
+        case VCompOp2::FEXP: opname = (src_type == 1) ? "vexp.f16" : "vexp.f32"; break;
         }
         (void)dest_type;
+        static const char comp_ch[4] = { 'x', 'y', 'z', 'w' };
         ss << fmt_pred(pred) << opname << (end ? ".end " : " ")
-           << fmt_reg(db, dn) << fmt_mask(mask) << ", " << fmt_reg(s1b, s1n);
+           << fmt_reg(db, dn) << fmt_mask(mask) << ", " << fmt_reg(s1b, s1n)
+           << "." << comp_ch[src_comp & 3u];
         break;
     }
 
     case Opcode1::VMOV: {
         const uint8_t pred = static_cast<uint8_t>(get_bits(inst, 56, 3));
+        const bool end = get_bits(inst, 50, 1) != 0;
         const uint8_t dtype = static_cast<uint8_t>(get_bits(inst, 40, 3));
         const auto db = decode_bank(static_cast<uint8_t>(get_bits(inst, 32, 2)), get_bits(inst, 51, 1) != 0);
         const auto s1b = decode_bank(static_cast<uint8_t>(get_bits(inst, 30, 2)), get_bits(inst, 49, 1) != 0);
         const uint32_t dn = static_cast<uint32_t>(get_bits(inst, 18, 6));
         const uint32_t s1n = static_cast<uint32_t>(get_bits(inst, 6, 6));
         const uint8_t mask = static_cast<uint8_t>(get_bits(inst, 24, 4));
-        ss << fmt_pred(pred) << "vmov." << (dtype == 5 ? "f16" : "f32") << " "
+        ss << fmt_pred(pred) << "vmov." << (dtype == 5 ? "f16" : (dtype == 4 ? "u32" : "f32"))
+           << (end ? ".end " : " ")
            << fmt_reg(db, dn) << fmt_mask(mask) << ", " << fmt_reg(s1b, s1n);
         break;
     }
@@ -308,7 +310,8 @@ std::string disasm_instruction(uint64_t inst, uint32_t pc) {
             ss << "phas" << (end ? ".end" : "") << " temps=" << temps;
         } else if (op2 == 0b011 && opcat == 0b10) {
             const bool end = get_bits(inst, 50, 1) != 0;
-            ss << "emit" << (end ? ".end" : "");
+            const uint8_t target = static_cast<uint8_t>(get_bits(inst, 46, 2));
+            ss << "emit" << (target == 1 ? ".mte" : "") << (end ? ".end" : "");
         } else if (op2 == 0b001 && opcat == 0b11 && get_bits(inst, 28, 13) == 0b0000001101111) {
             const uint8_t pred = static_cast<uint8_t>(get_bits(inst, 41, 2));
             ss << fmt_short_pred(pred) << "kill";
@@ -331,7 +334,9 @@ std::string disasm_instruction(uint64_t inst, uint32_t pc) {
             int32_t off = static_cast<int32_t>(get_bits(inst, 0, 20));
             if (off & (1 << 19))
                 off |= ~((1 << 20) - 1);
-            ss << fmt_pred(pred) << (syncend ? "br.end " : "br ") << "pc+" << (static_cast<int32_t>(pc) + off);
+            ss << fmt_pred(pred) << (syncend ? "br.end " : "br ") << "pc" << (off >= 0 ? "+" : "") << (static_cast<int32_t>(pc) + off);
+        } else if (op2 == 0b000 && opcat == 0b00) {
+            ss << "spec";
         } else {
             ss << "ctrl (op2=" << unsigned(op2) << ", opcat=" << unsigned(opcat) << ")";
         }
@@ -339,7 +344,7 @@ std::string disasm_instruction(uint64_t inst, uint32_t pc) {
     }
 
     default:
-        ss << "op" << unsigned(op1) << " 0x" << std::hex << inst << std::dec;
+        ss << "UNKNOWN_OP(" << unsigned(op1) << ") 0x" << std::hex << inst << std::dec;
         break;
     }
 
@@ -405,6 +410,10 @@ GxpValidationResult validate_and_disasm_gxp(const uint8_t *data, size_t size) {
     for (uint32_t i = 0; i < prog->primary_program_instr_count; ++i) {
         char line[256];
         const std::string asm_str = disasm_instruction(instrs[i], i);
+        if (asm_str.rfind("UNKNOWN_OP", 0) == 0) {
+            res.errors.push_back("Unknown USSE opcode at instruction " + std::to_string(i));
+            return res;
+        }
         std::snprintf(line, sizeof(line), "%04u: %016llx  %s",
             i, static_cast<unsigned long long>(instrs[i]), asm_str.c_str());
         res.disassembly.emplace_back(line);

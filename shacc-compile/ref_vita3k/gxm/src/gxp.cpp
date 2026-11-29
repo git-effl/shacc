@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cassert>
 #include <string>
+#include <string_view>
 
 namespace gxp {
 
@@ -71,6 +72,8 @@ void log_parameter(const SceGxmProgramParameter &parameter) {
         category = "Unknown type";
         break;
     }
+    (void)category;
+    (void)log_parameter_semantic(parameter);
     LOG_DEBUG("{}: name:{:s} semantic:{} type:{:d} component_count:{} container_index:0x{:0X} semantic_index:{} array_size:{} resource_index:{}",
         category, parameter.name(), log_parameter_semantic(parameter), uint8_t(parameter.type), uint8_t(parameter.component_count), uint8_t(parameter.container_index),
         parameter.semantic_index, parameter.array_size, parameter.resource_index);
@@ -117,7 +120,7 @@ GenericParameterType parameter_generic_type(const SceGxmProgramParameter &parame
 std::string parameter_name(const SceGxmProgramParameter &parameter) {
     std::string full_name = parameter.name();
     const std::size_t dot_pos = full_name.find_first_of('.');
-    const bool is_struct_type = dot_pos != std::string::npos;
+    (void)dot_pos;
     std::replace(full_name.begin(), full_name.end(), '.', '_');
 
     // replace brackets by underscores as on some drivers (Adreno) they cause the shader to crash

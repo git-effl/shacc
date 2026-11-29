@@ -20,7 +20,9 @@
 #include "cg_ast.h"
 #include "cg_lexer.h"
 
+#include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace shacc::frontend {
@@ -38,6 +40,7 @@ private:
     const std::vector<Token> *tokens_ = nullptr;
     size_t pos_ = 0;
     AstModule *module_ = nullptr;
+    std::unordered_map<std::string, int64_t> const_ints_;
     std::vector<Diagnostic> diagnostics_;
     bool has_errors_ = false;
 
@@ -51,6 +54,7 @@ private:
 
     bool is_type_token(const Token &tok) const;
     bool try_parse_type(TypeSpec &out);
+    bool eval_const_int_expr(const Expr &expr, int64_t &out) const;
     void parse_qualifiers(bool &is_uniform, bool &is_const, bool &is_static);
     void parse_semantic_opt(SemanticInfo &out);
     uint32_t parse_array_suffix_opt();
