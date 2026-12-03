@@ -1,0 +1,81 @@
+name: Build shacc-compile (Host + PS Vita SUPRX)
+
+on:
+  push:
+    paths:
+      - 'shacc-compile/**'
+      - 'src/**'
+      - 'include/**'
+      - 'CMakeLists.txt'
+      - 'exports.yml'
+      - '.github/workflows/shacc-compile.yml'
+  pull_request:
+    paths:
+      - 'shacc-compile/**'
+      - 'src/**'
+      - 'include/**'
+      - 'CMakeLists.txt'
+      - 'exports.yml'
+      - '.github/workflows/shacc-compile.yml'
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    name: Host Build & Shader Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure and build host targets (cmake .. && make)
+        run: |
+          SRC_DIR="."
+          if [ -f "shacc-compile/CMakeLists.txt" ]; then
+            SRC_DIR="shacc-compile"
+          fi
+          mkdir -p "${SRC_DIR}/build-host"
+          cd "${SRC_DIR}/build-host"
+          cmake .. -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror -Wno-unused-parameter -fno-exceptions -fno-rtti"
+          make -j"$(nproc)"
+          ctest --output-on-failure
+
+  vita-suprx:
+    name: PS Vita libshacccg.suprx (VitaSDK)
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure and build libshacccg.suprx (cmake .. && make)
+        run: |
+          echo "VITASDK=$VITASDK"
+          which arm-vita-eabi-g++ vita-elf-create vita-make-fself
+          SRC_DIR="."
+          if [ -f "shacc-compile/CMakeLists.txt" ]; then
+            SRC_DIR="shacc-compile"
+          fi
+          mkdir -p "${SRC_DIR}/build"
+          cd "${SRC_DIR}/build"
+          cmake ..
+          make -j"$(nproc)" VERBOSE=1
+
+      - name: Inspect ELF / SUPRX outputs
+        run: |
+          SRC_DIR="."
+          if [ -f "shacc-compile/CMakeLists.txt" ]; then
+            SRC_DIR="shacc-compile"
+          fi
+          cd "${SRC_DIR}/build"
+          ls -lh libshacccg libshacccg.velf libshacccg.suprx
+          arm-vita-eabi-readelf -h -S libshacccg | head -n 45
+
+      - name: Upload PS Vita SUPRX and stub artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: libshacccg-suprx
+          path: |
+            **/libshacccg.suprx
+            **/libshacccg.velf
+            **/liblibshacccg_stubs.a

@@ -66,8 +66,6 @@ if(SHACC_BUILD_SUPRX)
         -mfloat-abi=hard
         -fno-exceptions
         -fno-rtti
-        -ffunction-sections
-        -fdata-sections
         -fvisibility=default
     )
 
@@ -99,9 +97,11 @@ if(SHACC_BUILD_SUPRX)
         SceKernelThreadMgr_stub
     )
 
-    set_target_properties(libshacccg PROPERTIES
-        LINK_FLAGS "-Wl,-q"
-    )
+    if(NOT CMAKE_EXE_LINKER_FLAGS MATCHES "-Wl,-q")
+        set_target_properties(libshacccg PROPERTIES
+            LINK_FLAGS "-Wl,-q"
+        )
+    endif()
 
     set(VITA_ELF_CREATE_FLAGS "-vvv" CACHE STRING "vita-elf-create flags" FORCE)
 
