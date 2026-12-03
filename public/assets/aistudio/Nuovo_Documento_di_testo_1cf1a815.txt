@@ -1,0 +1,388 @@
+Run echo "VITASDK=$VITASDK"
+VITASDK=/usr/local/vitasdk
+/usr/local/vitasdk/bin/arm-vita-eabi-g++
+/usr/local/vitasdk/bin/vita-elf-create
+/usr/local/vitasdk/bin/vita-make-fself
+-- The C compiler identification is GNU 15.2.0
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/vitasdk/bin/arm-vita-eabi-gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/local/vitasdk/bin/arm-vita-eabi-g++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: /__w/shacc/shacc/shacc-compile/build
+/usr/bin/cmake -S/__w/shacc/shacc/shacc-compile -B/__w/shacc/shacc/shacc-compile/build --check-build-system CMakeFiles/Makefile.cmake 0
+/usr/bin/cmake -E cmake_progress_start /__w/shacc/shacc/shacc-compile/build/CMakeFiles /__w/shacc/shacc/shacc-compile/build//CMakeFiles/progress.marks
+make  -f CMakeFiles/Makefile2 all
+make[1]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+make  -f CMakeFiles/shacc_objects.dir/build.make CMakeFiles/shacc_objects.dir/depend
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+cd /__w/shacc/shacc/shacc-compile/build && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build/CMakeFiles/shacc_objects.dir/DependInfo.cmake "--color="
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+make  -f CMakeFiles/shacc_objects.dir/build.make CMakeFiles/shacc_objects.dir/build
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+[  7%] Building CXX object CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/frontend/cg_preprocessor.cpp
+[ 14%] Building CXX object CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/frontend/cg_lexer.cpp
+[ 21%] Building CXX object CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/frontend/cg_parser.cpp
+[ 28%] Building CXX object CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp
+In file included from /usr/local/vitasdk/arm-vita-eabi/include/c++/15.2.0/vector:68,
+                 from /__w/shacc/shacc/shacc-compile/src/frontend/cg_preprocessor.h:26,
+                 from /__w/shacc/shacc/shacc-compile/src/frontend/cg_ast.h:20,
+                 from /__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.h:20,
+                 from /__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:18:
+/usr/local/vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_vector.h: In function 'std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = shacc::frontend::Lowerer::Value; _Alloc = std::allocator<shacc::frontend::Lowerer::Value>]':
+/usr/local/vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_vector.h:708:7: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+  708 |       vector(initializer_list<value_type> __l,
+      |       ^~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp: In member function 'shacc::frontend::Lowerer::Value shacc::frontend::Lowerer::lower_builtin_call(const std::string&, const std::vector<Value>&, const shacc::frontend::SourceLoc&)':
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2327:34: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2327 |         return lower_builtin_call("asin", {emit_binop(IrOp::Mul, x, emit_unop(IrOp::Rsq, emit_binop(IrOp::Add, one, x2, loc)), loc)}, loc);
+      |                ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2362:56: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2362 |                                      lower_builtin_call("exp", {emit_unop(IrOp::Neg, args[0])}, loc), loc), loc);
+      |                                      ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2368:56: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2368 |                                      lower_builtin_call("exp", {emit_unop(IrOp::Neg, args[0])}, loc), loc), loc);
+      |                                      ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2373:39: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2373 |         Value e2x = lower_builtin_call("exp", {emit_binop(IrOp::Mul, two, args[0], loc)}, loc);
+      |                     ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2389:37: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2389 |         Value t = lower_builtin_call("saturate", {emit_binop(IrOp::Div, emit_binop(IrOp::Sub, args[2], args[0], loc), diff, loc)}, loc);
+      |                   ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2412:43: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2412 |         Value any_neg = lower_builtin_call("any", {neg_mask}, loc);
+      |                         ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~
+[ 35%] Building CXX object CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/backend/usse_encoder.cpp
+[ 42%] Building CXX object CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/backend/reg_alloc.cpp
+[ 50%] Building CXX object CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/backend/gxp_builder.cpp
+[ 57%] Building CXX object CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/abi/shacccg_api.cpp
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+[ 57%] Built target shacc_objects
+make  -f CMakeFiles/libshacccg.dir/build.make CMakeFiles/libshacccg.dir/depend
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+cd /__w/shacc/shacc/shacc-compile/build && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build/CMakeFiles/libshacccg.dir/DependInfo.cmake "--color="
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+make  -f CMakeFiles/libshacccg.dir/build.make CMakeFiles/libshacccg.dir/build
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+[ 64%] Building CXX object CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj -MF CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj.d -o CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/abi/prx_entry.cpp
+[ 71%] Linking CXX executable libshacccg
+/usr/bin/cmake -E cmake_link_script CMakeFiles/libshacccg.dir/link.txt --verbose=1
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -Wl,-q -Wl,-z,nocopyreloc CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj -o libshacccg  -lSceLibKernel_stub -lSceSysmem_stub -lSceKernelThreadMgr_stub 
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+[ 71%] Built target libshacccg
+make  -f CMakeFiles/libshacccg-velf.dir/build.make CMakeFiles/libshacccg-velf.dir/depend
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+cd /__w/shacc/shacc/shacc-compile/build && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build/CMakeFiles/libshacccg-velf.dir/DependInfo.cmake "--color="
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+make  -f CMakeFiles/libshacccg-velf.dir/build.make CMakeFiles/libshacccg-velf.dir/build
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+[ 78%] Converting to Sony ELF libshacccg.velf
+/usr/local/vitasdk/bin/vita-elf-create -v -e /__w/shacc/shacc/shacc-compile/exports.yml /__w/shacc/shacc/shacc-compile/build/libshacccg /__w/shacc/shacc/shacc-compile/build/libshacccg.velf
+make[2]: *** [CMakeFiles/libshacccg-velf.dir/build.make:71: CMakeFiles/libshacccg-velf] Error 1
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+make[1]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+make[1]: *** [CMakeFiles/Makefile2:147: CMakeFiles/libshacccg-velf.dir/all] Error 2
+make: *** [Makefile:91: all] Error 2
+Error: Process completed with exit code 2.
+0s
+Run SRC_DIR="."
+-rw-r--r-- 1 root root   1925 Dec  3 15:05 ../exports.yml
+-rwxr-xr-x 1 root root 655588 Dec  3 15:06 libshacccg
+ELF Header:
+  Magic:   7f 45 4c 46 01 01 01 00 00 00 00 00 00 00 00 00 
+  Class:                             ELF32
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              EXEC (Executable file)
+  Machine:                           ARM
+  Version:                           0x1
+  Entry point address:               0x81000991
+  Start of program headers:          52 (bytes into file)
+  Start of section headers:          654148 (bytes into file)
+  Flags:                             0x5000400, Version5 EABI, hard-float ABI
+  Size of this header:               52 (bytes)
+  Size of program headers:           32 (bytes)
+  Number of program headers:         3
+  Size of section headers:           40 (bytes)
+  Number of section headers:         36
+  Section header string table index: 35
+
+Section Headers:
+  [Nr] Name              Type            Addr     Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            00000000 000000 000000 00      0   0  0
+  [ 1] .init             PROGBITS        81000000 001000 00000c 00  AX  0   0  4
+  [ 2] .text             PROGBITS        81000040 001040 050e30 00  AX  0   0 64
+  [ 3] .rel.text         REL             00000000 084254 017a38 08   I 33   2  4
+  [ 4] .vitalink.fs[...] PROGBITS        81050e70 051e70 000010 00  AX  0   0 16
+  [ 5] .vitalink.fs[...] PROGBITS        81050e80 051e80 000030 00  AX  0   0 16
+  [ 6] .vitalink.fs[...] PROGBITS        81050eb0 051eb0 000060 00  AX  0   0 16
+  [ 7] .vitalink.fs[...] PROGBITS        81050f10 051f10 000010 00  AX  0   0 16
+  [ 8] .vitalink.fs[...] PROGBITS        81050f20 051f20 000060 00  AX  0   0 16
+  [ 9] .vitalink.fs[...] PROGBITS        81050f80 051f80 000010 00  AX  0   0 16
+  [10] .vitalink.fs[...] PROGBITS        81050f90 051f90 0001d0 00  AX  0   0 16
+  [11] .vitalink.fs[...] PROGBITS        81051160 052160 000010 00  AX  0   0 16
+  [12] .vitalink.fs[...] PROGBITS        81051170 052170 000030 00  AX  0   0 16
+  [13] .fini             PROGBITS        810511a0 0521a0 00000c 00  AX  0   0  4
+  [14] .rodata           PROGBITS        810511b0 0521b0 00481c 00   A  0   0  8
+  [15] .rel.rodata       REL             00000000 09bc8c 000f98 08   I 33  14  4
+  [16] .ARM.extab        PROGBITS        810559cc 0569cc 0009c4 00   A  0   0  4
+  [17] .rel.ARM.extab    REL             00000000 09cc24 0002f0 08   I 33  16  4
+  [18] .ARM.exidx        ARM_EXIDX       81056390 057390 0015b0 00  AL  2   0  4
+  [19] .rel.ARM.exidx    REL             00000000 09cf14 002178 08   I 33  18  4
+  [20] .eh_frame         PROGBITS        81057940 058940 000004 00   A  0   0  4
+  [21] .init_array       INIT_ARRAY      81060000 059000 000010 04  WA  0   0  4
+  [22] .rel.init_array   REL             00000000 09f08c 000020 08   I 33  21  4
+  [23] .fini_array       FINI_ARRAY      81060010 059010 000004 04  WA  0   0  4
+  [24] .rel.fini_array   REL             00000000 09f0ac 000008 08   I 33  23  4
+  [25] .data             PROGBITS        81060018 059018 000aa0 00  WA  0   0  8
+  [26] .rel.data         REL             00000000 09f0b4 0008b0 08   I 33  25  4
+  [27] .tm_clone_table   PROGBITS        81060ab8 059ab8 000000 00  WA  0   0  4
+  [28] .persistent       PROGBITS        81060ab8 059ab8 000000 00  WA  0   0  4
+  [29] .bss              NOBITS          81060ab8 059ab8 0464a4 00  WA  0   0  8
+  [30] .noinit           NOBITS          810a6f5c 000000 000000 00  WA  0   0  4
+  [31] .comment          PROGBITS        00000000 059ab8 000034 01  MS  0   0  1
+  [32] .ARM.attributes   ARM_ATTRIBUTES  00000000 059aec 000035 00      0   0  1
+  [33] .symtab           SYMTAB          00000000 059b24 016080 10     34 4040  4
+  [34] .strtab           STRTAB          00000000 06fba4 0146ae 00      0   0  1
+  [35] .shstrtab         STRTAB          00000000 09f964 0001de 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  D (mbind), y (purecode), p (processor specific)
+
+Program Headers:
+  Type           Offset   VirtAddr   PhysAddr   FileSiz MemSiz  Flg Align
+  ARM_EXIDX      0x057390 0x81056390 0x81056390 0x015b0 0x015b0 R   0x4
+  LOAD           0x001000 0x81000000 0x81000000 0x57944 0x57944 R E 0x1000
+  LOAD           0x059000 0x81060000 0x81060000 0x00ab8 0x46f5c RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .ARM.exidx 
+   01     .init .text .vitalink.fstubs.SceRtcUser .vitalink.fstubs.SceSysmem .vitalink.fstubs.SceThreadmgr .vitalink.fstubs.SceThreadmgrCoredumpTime .vitalink.fstubs.SceIofilemgr .vitalink.fstubs.SceProcessmgr .vitalink.fstubs.SceLibKernel .vitalink.fstubs.SceLibRng .vitalink.fstubs.SceNet .fini .rodata .ARM.extab .ARM.exidx .eh_frame 
+   02     .init_array .fini_array .data .bss 
+=== Relocation types present ===
+   1387 R_ARM_ABS32
+    244 R_ARM_NONE
+    918 R_ARM_PREL31
+      3 R_ARM_TARGET1
+      3 R_ARM_TARGET2
+   7960 R_ARM_THM_CALL
+    161 R_ARM_THM_JUMP24
+   1687 R_ARM_THM_MOVT_AB
+   1687 R_ARM_THM_MOVW_AB
+=== Undefined symbols ===
+         w _ITM_RU1
+         w _ITM_RU4
+         w _ITM_addUserCommitAction
+         w _ITM_deregisterTMCloneTable
+         w _ITM_memcpyRnWt
+         w _ITM_memcpyRtWn
+         w _ITM_registerTMCloneTable
+         w _ZGTtdlPv
+         w _ZGTtnaj
+         w __cxa_pure_virtual
+         w __deregister_frame_info
+         w __gnu_Unwind_Find_exidx
+         w __libc_fini
+         w __register_frame_info
+         w pthread_cancel
+         w pthread_cond_broadcast
+         w pthread_cond_wait
+         w pthread_getspecific
+         w pthread_key_create
+         w pthread_key_delete
+         w pthread_mutex_destroy
+         w pthread_mutex_init
+         w pthread_mutex_lock
+         w pthread_mutex_unlock
+         w pthread_once
+         w pthread_setspecific
+=== 1. vita-elf-create -vvv WITHOUT -e ===
+exit=0 lines=14215
+    offset 8103833c: type R_ARM_THM_CALL, _ZSt19__throw_logic_errorPKc-4
+    offset 810384d2: type R_ARM_THM_CALL, _ZSt19__throw_logic_errorPKc-4
+    offset 8103878a: type R_ARM_THM_CALL, __xpg_strerror_r-4
+    offset 81038828: type R_ARM_THM_CALL, _ZNSt13runtime_errorD2Ev-4
+    offset 81038830: type R_ARM_ABS32, _ZTVSt12system_error+8
+    offset 8103883c: type R_ARM_THM_CALL, _ZNSt13runtime_errorD2Ev-4
+    offset 8103884c: type R_ARM_ABS32, _ZTVSt12system_error+8
+    offset 8104014c: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 81040170: type R_ARM_ABS32, _ZTVSt13runtime_error+8
+    offset 81040198: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 8104019c: type R_ARM_ABS32, _ZTVSt12domain_error+8
+    offset 810401c4: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 810401c8: type R_ARM_ABS32, _ZTVSt16invalid_argument+8
+    offset 810401f0: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 810401f4: type R_ARM_ABS32, _ZTVSt12length_error+8
+    offset 8104021c: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 81040248: type R_ARM_ABS32, _ZTVSt13runtime_error+8
+    offset 8104024c: type R_ARM_ABS32, _ZTVSt11range_error+8
+    offset 81040274: type R_ARM_ABS32, _ZTVSt13runtime_error+8
+    offset 81040278: type R_ARM_ABS32, _ZTVSt14overflow_error+8
+    offset 810402a0: type R_ARM_ABS32, _ZTVSt13runtime_error+8
+    offset 810402a4: type R_ARM_ABS32, _ZTVSt15underflow_error+8
+    offset 810497ce: type R_ARM_THM_CALL, _strerror_r-4
+    offset 8104dbcc: type R_ARM_THM_CALL, _user_strerror-4
+    offset 8104df3e: type R_ARM_THM_CALL, _strerror_r-4
+    offset 8104df5a: type R_ARM_THM_CALL, _strerror_r-4
+  .sceExport.rodata: 24 (18 @ 810579f4)
+  .sceImport.rodata: 136 (88 @ 81057be0)
+  .sceFNID.rodata: 204 (cc @ 81057c68)
+  .sceVNID.rodata: 0 (0 @ 81057e00)
+--- tail ---
+    offset 81057dc4: type R_ARM_ABS32, absolute 81050f00
+    offset 81057dc8: type R_ARM_ABS32, absolute 81050ed0
+    offset 81057dcc: type R_ARM_ABS32, absolute 81050ee0
+    offset 81057dd0: type R_ARM_ABS32, absolute 81050ef0
+    offset 81057dd4: type R_ARM_ABS32, absolute 81050ec0
+    offset 81057dd8: type R_ARM_ABS32, absolute 81050eb0
+    offset 81057af0: type R_ARM_ABS32, absolute 81057c1c
+    offset 81057af8: type R_ARM_ABS32, absolute 81057d10
+    offset 81057afc: type R_ARM_ABS32, absolute 81057ddc
+    offset 81057ddc: type R_ARM_ABS32, absolute 81051170
+    offset 81057de0: type R_ARM_ABS32, absolute 81051190
+    offset 81057de4: type R_ARM_ABS32, absolute 81051180
+    offset 81057b24: type R_ARM_ABS32, absolute 81057c24
+    offset 81057b2c: type R_ARM_ABS32, absolute 81057d1c
+    offset 81057b30: type R_ARM_ABS32, absolute 81057de8
+    offset 81057de8: type R_ARM_ABS32, absolute 81050e70
+    offset 81057b58: type R_ARM_ABS32, absolute 81057c30
+    offset 81057b60: type R_ARM_ABS32, absolute 81057d20
+    offset 81057b64: type R_ARM_ABS32, absolute 81057dec
+    offset 81057dec: type R_ARM_ABS32, absolute 81050f10
+    offset 81057b8c: type R_ARM_ABS32, absolute 81057c4c
+    offset 81057b94: type R_ARM_ABS32, absolute 81057d24
+    offset 81057b98: type R_ARM_ABS32, absolute 81057df0
+    offset 81057df0: type R_ARM_ABS32, absolute 81050e90
+    offset 81057df4: type R_ARM_ABS32, absolute 81050ea0
+    offset 81057df8: type R_ARM_ABS32, absolute 81050e80
+    offset 81057bc0: type R_ARM_ABS32, absolute 81057c58
+    offset 81057bc8: type R_ARM_ABS32, absolute 81057d30
+    offset 81057bcc: type R_ARM_ABS32, absolute 81057dfc
+    offset 81057dfc: type R_ARM_ABS32, absolute 81050f80
+=== 2. vita-elf-create -vvv WITH -g diag_gen.yml ===
+exit=0 lines=15100
+    offset 8103833c: type R_ARM_THM_CALL, _ZSt19__throw_logic_errorPKc-4
+    offset 810384d2: type R_ARM_THM_CALL, _ZSt19__throw_logic_errorPKc-4
+    offset 8103878a: type R_ARM_THM_CALL, __xpg_strerror_r-4
+    offset 81038828: type R_ARM_THM_CALL, _ZNSt13runtime_errorD2Ev-4
+    offset 81038830: type R_ARM_ABS32, _ZTVSt12system_error+8
+    offset 8103883c: type R_ARM_THM_CALL, _ZNSt13runtime_errorD2Ev-4
+    offset 8103884c: type R_ARM_ABS32, _ZTVSt12system_error+8
+    offset 8104014c: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 81040170: type R_ARM_ABS32, _ZTVSt13runtime_error+8
+    offset 81040198: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 8104019c: type R_ARM_ABS32, _ZTVSt12domain_error+8
+    offset 810401c4: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 810401c8: type R_ARM_ABS32, _ZTVSt16invalid_argument+8
+    offset 810401f0: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 810401f4: type R_ARM_ABS32, _ZTVSt12length_error+8
+    offset 8104021c: type R_ARM_ABS32, _ZTVSt11logic_error+8
+    offset 81040248: type R_ARM_ABS32, _ZTVSt13runtime_error+8
+    offset 8104024c: type R_ARM_ABS32, _ZTVSt11range_error+8
+    offset 81040274: type R_ARM_ABS32, _ZTVSt13runtime_error+8
+    offset 81040278: type R_ARM_ABS32, _ZTVSt14overflow_error+8
+    offset 810402a0: type R_ARM_ABS32, _ZTVSt13runtime_error+8
+    offset 810402a4: type R_ARM_ABS32, _ZTVSt15underflow_error+8
+    offset 810497ce: type R_ARM_THM_CALL, _strerror_r-4
+    offset 8104dbcc: type R_ARM_THM_CALL, _user_strerror-4
+    offset 8104df3e: type R_ARM_THM_CALL, _strerror_r-4
+    offset 8104df5a: type R_ARM_THM_CALL, _strerror_r-4
+  .sceExport.rodata: 7092 (1bb4 @ 81057a14)
+  .sceImport.rodata: 136 (88 @ 8105979c)
+  .sceFNID.rodata: 204 (cc @ 81059824)
+  .sceVNID.rodata: 0 (0 @ 810599bc)
+--- tail ---
+    offset 81059980: type R_ARM_ABS32, absolute 81050f00
+    offset 81059984: type R_ARM_ABS32, absolute 81050ed0
+    offset 81059988: type R_ARM_ABS32, absolute 81050ee0
+    offset 8105998c: type R_ARM_ABS32, absolute 81050ef0
+    offset 81059990: type R_ARM_ABS32, absolute 81050ec0
+    offset 81059994: type R_ARM_ABS32, absolute 81050eb0
+    offset 810596ac: type R_ARM_ABS32, absolute 810597d8
+    offset 810596b4: type R_ARM_ABS32, absolute 810598cc
+    offset 810596b8: type R_ARM_ABS32, absolute 81059998
+    offset 81059998: type R_ARM_ABS32, absolute 81051170
+    offset 8105999c: type R_ARM_ABS32, absolute 81051190
+    offset 810599a0: type R_ARM_ABS32, absolute 81051180
+    offset 810596e0: type R_ARM_ABS32, absolute 810597e0
+    offset 810596e8: type R_ARM_ABS32, absolute 810598d8
+    offset 810596ec: type R_ARM_ABS32, absolute 810599a4
+    offset 810599a4: type R_ARM_ABS32, absolute 81050e70
+    offset 81059714: type R_ARM_ABS32, absolute 810597ec
+    offset 8105971c: type R_ARM_ABS32, absolute 810598dc
+    offset 81059720: type R_ARM_ABS32, absolute 810599a8
+    offset 810599a8: type R_ARM_ABS32, absolute 81050f10
+    offset 81059748: type R_ARM_ABS32, absolute 81059808
+    offset 81059750: type R_ARM_ABS32, absolute 810598e0
+    offset 81059754: type R_ARM_ABS32, absolute 810599ac
+    offset 810599ac: type R_ARM_ABS32, absolute 81050e90
+    offset 810599b0: type R_ARM_ABS32, absolute 81050ea0
+    offset 810599b4: type R_ARM_ABS32, absolute 81050e80
+    offset 8105977c: type R_ARM_ABS32, absolute 81059814
+    offset 81059784: type R_ARM_ABS32, absolute 810598ec
+    offset 81059788: type R_ARM_ABS32, absolute 810599b8
+    offset 810599b8: type R_ARM_ABS32, absolute 81050f80
+libshacccg:
+  attributes: 0x0
+  version:
+    major: 0x1
+    minor: 0x1
+  nid: 0x6efe335e
+  main:
+    start: module_start
+    stop: module_stop
+  libraries:
+    libshacccg:
+      version: 0x1
+      syscall: false
+      nid: 0x4c171fc0
+      functions:
+      - _ZNKSt9type_info11__do_upcastEPKN10__cxxabiv117__class_type_infoEPPv: 0x2e919f
+      - __cxa_throw: 0x10e7f93
+      - __swrite: 0x2133a2c
+      - _ZNSt12length_errorC1ERKSs: 0x22c79b6
+      - _ZNSt12__sso_stringC2ERKS_: 0x25ac12d
+      - _ZN5shacc8frontend6Parser12parse_assignEv: 0x2731b69
+      - _ZN10__cxxabiv115__forced_unwindD0Ev: 0x304b44c
+      - _ZNKSt9bad_alloc4whatEv: 0x396d29f
+      - vita_exit_delete_thread: 0x3d86f8d
+      - strtoul: 0x3f2cf1c
+      - sceShaccCgDestroyCompileOutput: 0x4109e22
+      - _ZNSt13runtime_erroraSERKS_: 0x499ea11
+      - _ZNSt11logic_errorC2EOS_: 0x5620991
+      - _ZN9__gnu_cxx26__throw_insufficient_spaceEPKcS1_: 0x58972dc
+      - sceShaccCgGetParameterClass: 0x5a73d4a
+=== 3. vita-elf-create -vvv WITH ../exports.yml ===
+exit=1 lines=0
+--- tail ---
+=== 4. vita-elf-export WITH ../exports.yml ===
+exit=1 lines=0
+--- tail ---
+=== 5a. Minimal vita-elf-export ===
+exit=1 lines=0
+--- tail ---
+=== 5b. Minimal vita-elf-create -vvv ===
+exit=1 lines=0
+--- tail ---

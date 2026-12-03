@@ -93,7 +93,7 @@ jobs:
             head -n 30 diag_gen.yml 2>/dev/null || true
             run_diag "3. vita-elf-create -vvv WITH ../exports.yml" vita-elf-create -vvv -e ../exports.yml libshacccg diag.velf
             run_diag "4. vita-elf-export WITH ../exports.yml" vita-elf-export user libshacccg ../exports.yml diag_stubs.yml
-            printf 'SceShaccCg:\n  attributes: 0\n  version:\n    major: 1\n    minor: 1\n  libraries:\n    SceShaccCg:\n      syscall: false\n      functions:\n        sceShaccCgGetVersionString: 0x7F430CCD\n' > diag_min.yml
+            printf 'SceShaccCg:\n  attributes: 0\n  version:\n    major: 1\n    minor: 1\n  libraries:\n    SceShaccCg:\n      version: 1\n      syscall: false\n      functions:\n        - sceShaccCgGetVersionString: 0x7F430CCD\n' > diag_min.yml
             run_diag "5a. Minimal vita-elf-export" vita-elf-export user libshacccg diag_min.yml diag_min_stubs.yml
             run_diag "5b. Minimal vita-elf-create -vvv" vita-elf-create -vvv -e diag_min.yml libshacccg diag_min.velf
           fi
