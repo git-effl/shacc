@@ -59,7 +59,25 @@ jobs:
           mkdir -p "${SRC_DIR}/build"
           cd "${SRC_DIR}/build"
           cmake ..
-          make -j"$(nproc)" VERBOSE=1
+          make VERBOSE=1
+
+      - name: Diagnose Vita ELF/VELF failure
+        if: failure()
+        run: |
+          SRC_DIR="."
+          if [ -f "shacc-compile/CMakeLists.txt" ]; then
+            SRC_DIR="shacc-compile"
+          fi
+          cd "${SRC_DIR}/build"
+          ls -la libshacccg ../"exports.yml" || true
+          if [ -f libshacccg ]; then
+            arm-vita-eabi-readelf -h -l -S libshacccg || true
+            arm-vita-eabi-nm --defined-only libshacccg | grep -E "sceShaccCg|module_start|module_stop|_start|_init_vita_newlib" || true
+            echo "=== Direct vita-elf-create -vvv ==="
+            vita-elf-create -vvv -e ../exports.yml libshacccg diag.velf 2>&1 || echo "vita-elf-create exit=$?"
+            echo "=== Direct vita-elf-export ==="
+            vita-elf-export user libshacccg ../exports.yml diag_stubs.yml 2>&1 || echo "vita-elf-export exit=$?"
+          fi
 
       - name: Inspect ELF / SUPRX outputs
         run: |

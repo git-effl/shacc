@@ -69,9 +69,6 @@ if(SHACC_BUILD_SUPRX)
         -fvisibility=default
     )
 
-    add_library(shacc_core STATIC $<TARGET_OBJECTS:shacc_objects>)
-    target_include_directories(shacc_core PUBLIC ${SHACC_INCLUDE_DIRS})
-
     # PRX ELF executable embedding all object files so every exported NID symbol is retained
     add_executable(libshacccg
         src/abi/prx_entry.cpp
@@ -90,14 +87,12 @@ if(SHACC_BUILD_SUPRX)
     )
 
     target_link_libraries(libshacccg PRIVATE
-        stdc++
-        m
         SceLibKernel_stub
         SceSysmem_stub
         SceKernelThreadMgr_stub
     )
 
-    if(NOT CMAKE_EXE_LINKER_FLAGS MATCHES "-Wl,-q")
+    if(NOT CMAKE_EXE_LINKER_FLAGS MATCHES "-Wl,-q" AND NOT CMAKE_CXX_FLAGS MATCHES "-Wl,-q")
         set_target_properties(libshacccg PROPERTIES
             LINK_FLAGS "-Wl,-q"
         )
@@ -136,7 +131,7 @@ else()
             ref_vita3k/shader/src/usse_disasm.cpp
             ref_vita3k/gxm/src/gxp.cpp
         )
-        target_link_libraries(shaccc_tests PRIVATE shacc_core)
+        target_link_libraries(shacc_tests PRIVATE shacc_core)
         add_test(NAME shacc_unit_tests COMMAND shacc_tests)
     endif()
 endif()
