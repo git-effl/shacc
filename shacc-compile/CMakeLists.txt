@@ -98,7 +98,7 @@ if(SHACC_BUILD_SUPRX)
         )
     endif()
 
-    set(VITA_ELF_CREATE_FLAGS "-vvv" CACHE STRING "vita-elf-create flags" FORCE)
+    set(VITA_ELF_CREATE_FLAGS "-v" CACHE STRING "vita-elf-create flags" FORCE)
 
     vita_create_self(libshacccg.suprx libshacccg
         CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/exports.yml"

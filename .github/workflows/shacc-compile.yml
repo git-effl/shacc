@@ -70,26 +70,32 @@ jobs:
           fi
           cd "${SRC_DIR}/build"
           ls -la libshacccg ../exports.yml || true
-          echo "=== exports.yml head ==="
-          head -n 20 ../exports.yml || true
           if [ -f libshacccg ]; then
             arm-vita-eabi-readelf -h -l -S libshacccg || true
             echo "=== Relocation types present ==="
             arm-vita-eabi-readelf -r libshacccg | awk '/R_ARM_/ {print $3}' | sort | uniq -c || true
-            arm-vita-eabi-nm --defined-only libshacccg | grep -E "sceShaccCg|module_start|module_stop|_start|_init_vita_newlib" || true
-            echo "=== 1. vita-elf-create -vvv WITHOUT -e exports.yml ==="
-            vita-elf-create -vvv libshacccg diag_noexp.velf 2>&1 || echo "noexp exit=$?"
-            echo "=== 2. vita-elf-create -vvv WITH -g gen.yml ==="
-            vita-elf-create -vvv -g diag_gen.yml libshacccg diag_gen.velf 2>&1 || echo "gen exit=$?"
+            echo "=== Undefined symbols ==="
+            arm-vita-eabi-nm -u libshacccg | head -n 40 || true
+            run_diag() {
+              label="$1"; shift
+              echo "=== ${label} ==="
+              set +e
+              "$@" > diag_cmd.log 2>&1
+              rc=$?
+              set -e
+              echo "exit=${rc} lines=$(wc -l < diag_cmd.log)"
+              grep -iE "error|fail|warn|fatal|unknown|invalid|unsupported|missing|nid|export|import|cannot" diag_cmd.log | tail -n 30 || true
+              echo "--- tail ---"
+              tail -n 30 diag_cmd.log
+            }
+            run_diag "1. vita-elf-create -vvv WITHOUT -e" vita-elf-create -vvv libshacccg diag_noexp.velf
+            run_diag "2. vita-elf-create -vvv WITH -g diag_gen.yml" vita-elf-create -vvv -g diag_gen.yml libshacccg diag_gen.velf
             head -n 30 diag_gen.yml 2>/dev/null || true
-            echo "=== 3. vita-elf-create -vvv WITH ../exports.yml ==="
-            vita-elf-create -vvv -e ../exports.yml libshacccg diag.velf 2>&1 || echo "exports exit=$?"
-            echo "=== 4. vita-elf-export WITH ../exports.yml ==="
-            vita-elf-export user libshacccg ../exports.yml diag_stubs.yml 2>&1 || echo "export exit=$?"
-            echo "=== 5. Minimal exports.yml test ==="
+            run_diag "3. vita-elf-create -vvv WITH ../exports.yml" vita-elf-create -vvv -e ../exports.yml libshacccg diag.velf
+            run_diag "4. vita-elf-export WITH ../exports.yml" vita-elf-export user libshacccg ../exports.yml diag_stubs.yml
             printf 'SceShaccCg:\n  attributes: 0\n  version:\n    major: 1\n    minor: 1\n  libraries:\n    SceShaccCg:\n      syscall: false\n      functions:\n        sceShaccCgGetVersionString: 0x7F430CCD\n' > diag_min.yml
-            vita-elf-export user libshacccg diag_min.yml diag_min_stubs.yml 2>&1 || echo "min export exit=$?"
-            vita-elf-create -vvv -e diag_min.yml libshacccg diag_min.velf 2>&1 || echo "min create exit=$?"
+            run_diag "5a. Minimal vita-elf-export" vita-elf-export user libshacccg diag_min.yml diag_min_stubs.yml
+            run_diag "5b. Minimal vita-elf-create -vvv" vita-elf-create -vvv -e diag_min.yml libshacccg diag_min.velf
           fi
 
       - name: Inspect ELF / SUPRX outputs

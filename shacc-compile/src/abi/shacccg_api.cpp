@@ -28,9 +28,8 @@
 #include <util/types.h>
 
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -91,6 +90,49 @@ CompileOutputRecord *recover_record(const SceShaccCgCompileOutput *output) {
 
 shacc::AllocatorCallbacks g_allocator{};
 
+bool file_exists_readable(const char *path) {
+    if (!path) {
+        return false;
+    }
+    std::FILE *fp = std::fopen(path, "rb");
+    if (!fp) {
+        return false;
+    }
+    std::fclose(fp);
+    return true;
+}
+
+bool read_file_bytes(const char *path, std::string &out) {
+    if (!path) {
+        return false;
+    }
+    std::FILE *fp = std::fopen(path, "rb");
+    if (!fp) {
+        return false;
+    }
+    out.clear();
+    if (std::fseek(fp, 0, SEEK_END) == 0) {
+        long sz = std::ftell(fp);
+        if (sz > 0) {
+            out.reserve(static_cast<size_t>(sz));
+        }
+        std::rewind(fp);
+    }
+    char buf[4096];
+    while (true) {
+        size_t n = std::fread(buf, 1, sizeof(buf), fp);
+        if (n > 0) {
+            out.append(buf, n);
+        }
+        if (n < sizeof(buf)) {
+            break;
+        }
+    }
+    bool err = (std::ferror(fp) != 0);
+    std::fclose(fp);
+    return !err;
+}
+
 SceShaccCgSourceFile *default_open_file(
     const char *fileName,
     const SceShaccCgSourceLocation *includedFrom,
@@ -102,14 +144,11 @@ SceShaccCgSourceFile *default_open_file(
         if (errorString) *errorString = "null filename";
         return nullptr;
     }
-    std::ifstream ifs(fileName, std::ios::binary);
-    if (!ifs) {
+    std::string content;
+    if (!read_file_bytes(fileName, content)) {
         if (errorString) *errorString = "unable to open source file";
         return nullptr;
     }
-    std::ostringstream oss;
-    oss << ifs.rdbuf();
-    std::string content = oss.str();
 
     auto *sf = static_cast<SceShaccCgSourceFile *>(g_allocator.allocate(sizeof(SceShaccCgSourceFile)));
     if (!sf) {
@@ -162,11 +201,8 @@ const char *default_locate_file(
     if (!fileName) {
         return nullptr;
     }
-    {
-        std::ifstream test(fileName, std::ios::binary);
-        if (test.good()) {
-            return fileName;
-        }
+    if (file_exists_readable(fileName)) {
+        return fileName;
     }
     if (searchPaths) {
         size_t fname_len = std::strlen(fileName);
@@ -187,8 +223,7 @@ const char *default_locate_file(
                 resolved_buf[pos++] = '/';
             }
             std::memcpy(resolved_buf + pos, fileName, fname_len + 1);
-            std::ifstream test(resolved_buf, std::ios::binary);
-            if (test.good()) {
+            if (file_exists_readable(resolved_buf)) {
                 return resolved_buf;
             }
         }

@@ -18,9 +18,8 @@
 #include "cg_preprocessor.h"
 
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <sstream>
 
 namespace shacc::frontend {
 
@@ -44,6 +43,37 @@ inline std::string trim_ws(const std::string &s) {
         --e;
     }
     return s.substr(b, e - b);
+}
+
+bool read_file_binary(const char *path, std::string &out) {
+    if (!path) {
+        return false;
+    }
+    std::FILE *fp = std::fopen(path, "rb");
+    if (!fp) {
+        return false;
+    }
+    out.clear();
+    if (std::fseek(fp, 0, SEEK_END) == 0) {
+        long sz = std::ftell(fp);
+        if (sz > 0) {
+            out.reserve(static_cast<size_t>(sz));
+        }
+        std::rewind(fp);
+    }
+    char buf[4096];
+    while (true) {
+        size_t n = std::fread(buf, 1, sizeof(buf), fp);
+        if (n > 0) {
+            out.append(buf, n);
+        }
+        if (n < sizeof(buf)) {
+            break;
+        }
+    }
+    bool err = (std::ferror(fp) != 0);
+    std::fclose(fp);
+    return !err;
 }
 
 class ExprParser {
@@ -471,12 +501,20 @@ Preprocessor::Result Preprocessor::run(
 
 void Preprocessor::process_buffer(const std::string &file_name, const std::string &text) {
     std::string cleaned = strip_comments_and_splices(text);
-    std::istringstream iss(cleaned);
-    std::string line;
     uint32_t line_num = 1;
     output_ += "#line 1 \"" + file_name + "\"\n";
 
-    while (std::getline(iss, line)) {
+    size_t pos = 0;
+    while (pos < cleaned.size()) {
+        size_t nl = cleaned.find('\n', pos);
+        std::string line;
+        if (nl == std::string::npos) {
+            line = cleaned.substr(pos);
+            pos = cleaned.size();
+        } else {
+            line = cleaned.substr(pos, nl - pos);
+            pos = nl + 1;
+        }
         std::string trimmed = trim_ws(line);
         if (!trimmed.empty() && trimmed[0] == '#') {
             handle_directive(file_name, trimmed, line_num);
@@ -640,11 +678,7 @@ void Preprocessor::handle_directive(const std::string &file_name, const std::str
                 }
             }
             for (const auto &cand : candidates) {
-                std::ifstream ifs(cand, std::ios::binary);
-                if (ifs) {
-                    std::ostringstream oss;
-                    oss << ifs.rdbuf();
-                    content = oss.str();
+                if (read_file_binary(cand.c_str(), content)) {
                     loaded = true;
                     break;
                 }

@@ -1,0 +1,458 @@
+Run echo "VITASDK=$VITASDK"
+VITASDK=/usr/local/vitasdk
+/usr/local/vitasdk/bin/arm-vita-eabi-g++
+/usr/local/vitasdk/bin/vita-elf-create
+/usr/local/vitasdk/bin/vita-make-fself
+-- The C compiler identification is GNU 15.2.0
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/local/vitasdk/bin/arm-vita-eabi-gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/local/vitasdk/bin/arm-vita-eabi-g++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (0.4s)
+-- Generating done (0.0s)
+-- Build files have been written to: /__w/shacc/shacc/shacc-compile/build
+/usr/bin/cmake -S/__w/shacc/shacc/shacc-compile -B/__w/shacc/shacc/shacc-compile/build --check-build-system CMakeFiles/Makefile.cmake 0
+/usr/bin/cmake -E cmake_progress_start /__w/shacc/shacc/shacc-compile/build/CMakeFiles /__w/shacc/shacc/shacc-compile/build//CMakeFiles/progress.marks
+make  -f CMakeFiles/Makefile2 all
+make[1]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+make  -f CMakeFiles/shacc_objects.dir/build.make CMakeFiles/shacc_objects.dir/depend
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+cd /__w/shacc/shacc/shacc-compile/build && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build/CMakeFiles/shacc_objects.dir/DependInfo.cmake "--color="
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+make  -f CMakeFiles/shacc_objects.dir/build.make CMakeFiles/shacc_objects.dir/build
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+[  7%] Building CXX object CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/frontend/cg_preprocessor.cpp
+[ 14%] Building CXX object CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/frontend/cg_lexer.cpp
+[ 21%] Building CXX object CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/frontend/cg_parser.cpp
+[ 28%] Building CXX object CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp
+In file included from /usr/local/vitasdk/arm-vita-eabi/include/c++/15.2.0/vector:68,
+                 from /__w/shacc/shacc/shacc-compile/src/frontend/cg_preprocessor.h:26,
+                 from /__w/shacc/shacc/shacc-compile/src/frontend/cg_ast.h:20,
+                 from /__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.h:20,
+                 from /__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:18:
+/usr/local/vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_vector.h: In function 'std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = shacc::frontend::Lowerer::Value; _Alloc = std::allocator<shacc::frontend::Lowerer::Value>]':
+/usr/local/vitasdk/arm-vita-eabi/include/c++/15.2.0/bits/stl_vector.h:708:7: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+  708 |       vector(initializer_list<value_type> __l,
+      |       ^~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp: In member function 'shacc::frontend::Lowerer::Value shacc::frontend::Lowerer::lower_builtin_call(const std::string&, const std::vector<Value>&, const shacc::frontend::SourceLoc&)':
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2327:34: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2327 |         return lower_builtin_call("asin", {emit_binop(IrOp::Mul, x, emit_unop(IrOp::Rsq, emit_binop(IrOp::Add, one, x2, loc)), loc)}, loc);
+      |                ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2362:56: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2362 |                                      lower_builtin_call("exp", {emit_unop(IrOp::Neg, args[0])}, loc), loc), loc);
+      |                                      ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2368:56: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2368 |                                      lower_builtin_call("exp", {emit_unop(IrOp::Neg, args[0])}, loc), loc), loc);
+      |                                      ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2373:39: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2373 |         Value e2x = lower_builtin_call("exp", {emit_binop(IrOp::Mul, two, args[0], loc)}, loc);
+      |                     ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2389:37: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2389 |         Value t = lower_builtin_call("saturate", {emit_binop(IrOp::Div, emit_binop(IrOp::Sub, args[2], args[0], loc), diff, loc)}, loc);
+      |                   ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/__w/shacc/shacc/shacc-compile/src/frontend/cg_lower.cpp:2412:43: note: parameter passing for argument of type 'std::initializer_list<shacc::frontend::Lowerer::Value>' changed in GCC 7.1
+ 2412 |         Value any_neg = lower_builtin_call("any", {neg_mask}, loc);
+      |                         ~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~
+[ 35%] Building CXX object CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/backend/usse_encoder.cpp
+[ 42%] Building CXX object CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/backend/reg_alloc.cpp
+[ 50%] Building CXX object CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/backend/gxp_builder.cpp
+[ 57%] Building CXX object CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -Wall -Wextra -Wno-unused-parameter -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj -MF CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj.d -o CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/abi/shacccg_api.cpp
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+[ 57%] Built target shacc_objects
+make  -f CMakeFiles/libshacccg.dir/build.make CMakeFiles/libshacccg.dir/depend
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+cd /__w/shacc/shacc/shacc-compile/build && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build /__w/shacc/shacc/shacc-compile/build/CMakeFiles/libshacccg.dir/DependInfo.cmake "--color="
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+make  -f CMakeFiles/libshacccg.dir/build.make CMakeFiles/libshacccg.dir/build
+make[2]: Entering directory '/__w/shacc/shacc/shacc-compile/build'
+[ 64%] Building CXX object CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -I/__w/shacc/shacc/shacc-compile/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/gxm/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/shader/include -I/__w/shacc/shacc/shacc-compile/ref_vita3k/util/include -Wl,-q -std=c++17 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-exceptions -fno-rtti -fvisibility=default -MD -MT CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj -MF CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj.d -o CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj -c /__w/shacc/shacc/shacc-compile/src/abi/prx_entry.cpp
+[ 71%] Linking CXX executable libshacccg
+/usr/bin/cmake -E cmake_link_script CMakeFiles/libshacccg.dir/link.txt --verbose=1
+/usr/local/vitasdk/bin/arm-vita-eabi-g++  -Wl,-q -Wl,-z,nocopyreloc CMakeFiles/libshacccg.dir/src/abi/prx_entry.cpp.obj CMakeFiles/shacc_objects.dir/src/frontend/cg_preprocessor.cpp.obj CMakeFiles/shacc_objects.dir/src/frontend/cg_lexer.cpp.obj CMakeFiles/shacc_objects.dir/src/frontend/cg_parser.cpp.obj CMakeFiles/shacc_objects.dir/src/frontend/cg_lower.cpp.obj CMakeFiles/shacc_objects.dir/src/backend/usse_encoder.cpp.obj CMakeFiles/shacc_objects.dir/src/backend/reg_alloc.cpp.obj CMakeFiles/shacc_objects.dir/src/backend/gxp_builder.cpp.obj CMakeFiles/shacc_objects.dir/src/abi/shacccg_api.cpp.obj -o libshacccg  -lSceLibKernel_stub -lSceSysmem_stub -lSceKernelThreadMgr_stub 
+make[2]: Leaving directory '/__w/shacc/shacc/shacc-compile/build'
+1s
+Run SRC_DIR="."
+-rw-r--r-- 1 root root    1925 Dec  3 14:51 ../exports.yml
+-rwxr-xr-x 1 root root 1776284 Dec  3 14:52 libshacccg
+=== exports.yml head ===
+SceShaccCg:
+  attributes: 0
+  version:
+    major: 1
+    minor: 1
+  nid: 0xB3B90A35
+  main:
+    start: module_start
+    stop: module_stop
+  libraries:
+    SceShaccCg:
+      syscall: false
+      nid: 0xA05BBEBB
+      functions:
+        sceShaccCgCompileProgram: 0x66814F35
+        sceShaccCgDestroyCompileOutput: 0xAA82EF0C
+        sceShaccCgGetArrayParameter: 0xBB703EE1
+    offset 810655c6: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 810655cc: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065606: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE5flushEv-4
+    offset 8106562e: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065648: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 81065668: type R_ARM_THM_CALL, _ZSt21__copy_streambufs_eofIwSt11char_traitsIwEEiPSt15basic_streambufIT_T0_ES6_Rb-4
+    offset 81065686: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 810656c4: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810656de: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810656e4: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 810656f8: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810656fc: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 8106570c: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81065710: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 8106571a: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065728: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 8106572c: type R_ARM_THM_CALL, __cxa_rethrow-4
+    offset 81065730: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 8106573e: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 81065742: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065748: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 8106574e: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065760: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 8106579c: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 810657d6: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810657f8: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810657fe: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065812: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065816: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 8106582a: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065838: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 8106583c: type R_ARM_THM_CALL, __cxa_rethrow-4
+    offset 81065842: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81065846: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 8106584a: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065858: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 8106585c: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065862: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065868: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 8106587e: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 810658b6: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 810658f0: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065906: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 8106590c: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065920: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065924: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065938: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065946: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 8106594a: type R_ARM_THM_CALL, __cxa_rethrow-4
+    offset 81065950: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81065954: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 81065958: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065966: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 8106596a: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065970: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065976: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065986: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 810659dc: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 81065a18: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065a1e: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065a32: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065a36: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065a46: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81065a4a: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 81065a60: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 81065ac6: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 81065b06: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065b1c: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065b22: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065b36: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065b3a: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065b4a: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81065b4e: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 81065b62: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 81065bb2: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 81065bea: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065c00: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065c06: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065c1a: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065c1e: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065c2e: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81065c32: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 81065c7e: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE3putEw-4
+    offset 81065c82: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE5flushEv-4
+    offset 81065c88: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81065c90: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE3putEw-4
+    offset 81065c9a: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE5flushEv-4
+    offset 81065ce8: type R_ARM_THM_MOVW_ABS_NC, CSWTCH.437+0
+    offset 81065cec: type R_ARM_THM_MOVT_ABS, CSWTCH.437+0
+    offset 81065d2c: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 81065da2: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065dcc: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 81065e18: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065e50: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065ee6: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065efc: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065f02: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81065f06: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065f1a: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065f1e: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065f32: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065f40: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 81065f44: type R_ARM_THM_CALL, __cxa_rethrow-4
+    offset 81065f48: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81065f4c: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81065f5a: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 81065f5e: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065f66: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065f6c: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81065f70: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 81065f74: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81065f7e: type R_ARM_THM_CALL, _ZSt16__ostream_insertIwSt11char_traitsIwEERSt13basic_ostreamIT_T0_ES6_PKS3_i-4
+    offset 81065f9a: type R_ARM_THM_CALL, _ZSt16__ostream_insertIwSt11char_traitsIwEERSt13basic_ostreamIT_T0_ES6_PKS3_i-4
+    offset 81065fa4: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE3putEw-4
+    offset 81065fbc: type R_ARM_THM_CALL, wcslen-4
+    offset 81065fc6: type R_ARM_THM_CALL, _ZSt16__ostream_insertIwSt11char_traitsIwEERSt13basic_ostreamIT_T0_ES6_PKS3_i-4
+    offset 81065fde: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81065ff4: type R_ARM_THM_CALL, strlen-4
+    offset 81066004: type R_ARM_THM_CALL, _Znaj-4
+    offset 8106603a: type R_ARM_THM_CALL, _ZSt16__ostream_insertIwSt11char_traitsIwEERSt13basic_ostreamIT_T0_ES6_PKS3_i-4
+    offset 81066040: type R_ARM_THM_CALL, _ZdaPv-4
+    offset 81066058: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81066062: type R_ARM_THM_CALL, __cxa_throw_bad_array_new_length-4
+    offset 8106606c: type R_ARM_THM_CALL, _ZdaPv-4
+    offset 81066076: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81066084: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 81066088: type R_ARM_THM_CALL, __cxa_rethrow-4
+    offset 8106608c: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81066094: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 810660a2: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 810660a6: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 810660ac: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 810660b0: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 810660b4: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 810660b8: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 810660ea: type R_ARM_THM_CALL, _ZSt16__ostream_insertIwSt11char_traitsIwEERSt13basic_ostreamIT_T0_ES6_PKS3_i-4
+    offset 810660f6: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE3putEw-4
+    offset 81066100: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81066112: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 81066172: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 810661aa: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810661d2: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810661d8: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 810661ec: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810661f0: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81066204: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81066212: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 81066216: type R_ARM_THM_CALL, __cxa_rethrow-4
+    offset 8106621a: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 8106621e: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 8106622c: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 81066230: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81066236: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 8106623c: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81066240: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 81066244: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 8106624c: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81066252: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE9_M_insertIlEERS2_T_-4
+    offset 81066272: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE9_M_insertIlEERS2_T_-4
+    offset 8106627a: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE9_M_insertIlEERS2_T_-4
+    offset 8106628e: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 810662ee: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 81066326: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 8106634e: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 81066354: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 81066368: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 8106636c: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81066380: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 8106638e: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 81066392: type R_ARM_THM_CALL, __cxa_rethrow-4
+    offset 81066396: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 8106639a: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 810663a8: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 810663ac: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 810663b2: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 810663b8: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 810663bc: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 810663c0: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 810663c8: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 810663ce: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE9_M_insertImEERS2_T_-4
+    offset 810663d6: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE9_M_insertImEERS2_T_-4
+    offset 810663de: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE9_M_insertImEERS2_T_-4
+    offset 810663f2: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryC1ERS2_-4
+    offset 81066452: type R_ARM_THM_CALL, _ZSt18uncaught_exceptionv-4
+    offset 8106648a: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810664b2: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810664b8: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 810664cc: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE5clearESt12_Ios_Iostate-4
+    offset 810664d0: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 810664e4: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 810664f2: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 810664f6: type R_ARM_THM_CALL, __cxa_rethrow-4
+    offset 810664fa: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 810664fe: type R_ARM_THM_CALL, __cxa_begin_catch-4
+    offset 8106650c: type R_ARM_THM_CALL, _ZNSt9basic_iosIwSt11char_traitsIwEE11_M_setstateESt12_Ios_Iostate-4
+    offset 81066510: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81066516: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 8106651c: type R_ARM_THM_CALL, _ZNSt13basic_ostreamIwSt11char_traitsIwEE6sentryD1Ev-4
+    offset 81066520: type R_ARM_THM_CALL, __cxa_end_cleanup-4
+    offset 81066524: type R_ARM_THM_CALL, __cxa_end_catch-4
+    offset 81067228: type R_ARM_ABS32, _ZTVSt15basic_streambufIcSt11char_traitsIcEE+8
+    offset 8106722c: type R_ARM_ABS32, _ZTCNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEEE0_So+12
+    offset 81067230: type R_ARM_ABS32, _ZTVSt9basic_iosIcSt11char_traitsIcEE+8
+    offset 81067254: type R_ARM_THM_CALL, _ZdlPv-4
+    offset 81067260: type R_ARM_THM_CALL, _ZNSt6localeD1Ev-4
+    offset 81067270: type R_ARM_THM_CALL, _ZNSt8ios_baseD2Ev-4
+    offset 81067278: type R_ARM_ABS32, _ZTVNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEEE+12
+    offset 8106727c: type R_ARM_ABS32, _ZTVSt15basic_streambufIcSt11char_traitsIcEE+8
+    offset 81067280: type R_ARM_ABS32, _ZTCNSt7__cxx1119basic_ostringstreamIcSt11char_traitsIcESaIcEEE0_So+12
+    offset 81067284: type R_ARM_ABS32, _ZTVSt9basic_iosIcSt11char_traitsIcEE+8
+    offset 810672a0: type R_ARM_THM_CALL, _ZdlPv-4
+    offset 810672ac: type R_ARM_THM_CALL, _ZNSt6localeD1Ev-4
+    offset 810672bc: type R_ARM_THM_CALL, _ZNSt8ios_baseD2Ev-4
+    offset 810672c4: type R_ARM_ABS32, _ZTVNSt7__cxx1119basic_ostringstreamIwSt11char_traitsIwESaIwEEE+12
+    offset 810672c8: type R_ARM_ABS32, _ZTVSt15basic_streambufIwSt11char_traitsIwEE+8
+    offset 810672cc: type R_ARM_ABS32, _ZTCNSt7__cxx1119basic_ostringstreamIwSt11char_traitsIwESaIwEEE0_St13basic_ostreamIwS2_E+12
+    offset 810672d0: type R_ARM_ABS32, _ZTVSt9basic_iosIwSt11char_traitsIwEE+8
+    offset 810672f4: type R_ARM_THM_CALL, _ZdlPv-4
+    offset 81067300: type R_ARM_THM_CALL, _ZNSt6localeD1Ev-4
+    offset 81067310: type R_ARM_THM_CALL, _ZNSt8ios_baseD2Ev-4
+    offset 81067318: type R_ARM_ABS32, _ZTVNSt7__cxx1119basic_ostringstreamIwSt11char_traitsIwESaIwEEE+12
+    offset 8106731c: type R_ARM_ABS32, _ZTVSt15basic_streambufIwSt11char_traitsIwEE+8
+    offset 81067320: type R_ARM_ABS32, _ZTCNSt7__cxx1119basic_ostringstreamIwSt11char_traitsIwESaIwEEE0_St13basic_ostreamIwS2_E+12
+    offset 81067324: type R_ARM_ABS32, _ZTVSt9basic_iosIwSt11char_traitsIwEE+8
+    offset 81067340: type R_ARM_THM_CALL, _ZdlPv-4
+    offset 81047e1c: type R_ARM_ABS32, +295391
+    offset 81047e20: type R_ARM_ABS32, +295179
+    offset 81047e24: type R_ARM_ABS32, +295993
+    offset 81047e28: type R_ARM_ABS32, +295891
+    offset 81047e2c: type R_ARM_ABS32, +294079
+    offset 81047e30: type R_ARM_ABS32, +294079
+    offset 81047e34: type R_ARM_ABS32, +294079
+    offset 81047e38: type R_ARM_ABS32, +295797
+    offset 81047e3c: type R_ARM_ABS32, +297107
+    offset 81047e40: type R_ARM_ABS32, +294079
+    offset 81047e44: type R_ARM_ABS32, +294079
+    offset 81047e48: type R_ARM_ABS32, +294079
+    offset 81047e4c: type R_ARM_ABS32, +297025
+    offset 81047e50: type R_ARM_ABS32, +294079
+    offset 81047e54: type R_ARM_ABS32, +294079
+    offset 81047e58: type R_ARM_ABS32, +294079
+    offset 81047e5c: type R_ARM_ABS32, +294079
+    offset 81047e60: type R_ARM_ABS32, +297007
+    offset 81047e64: type R_ARM_ABS32, +296923
+    offset 81047e68: type R_ARM_ABS32, +296889
+    offset 81047e6c: type R_ARM_ABS32, +296781
+    offset 81047e70: type R_ARM_ABS32, +294079
+    offset 81047e74: type R_ARM_ABS32, +296675
+    offset 81047e78: type R_ARM_ABS32, +296657
+    offset 81047e7c: type R_ARM_ABS32, +295695
+    offset 81047e80: type R_ARM_ABS32, +297357
+    offset 81047e84: type R_ARM_ABS32, +294079
+    offset 81047e88: type R_ARM_ABS32, +294079
+    offset 81047e8c: type R_ARM_ABS32, +294079
+    offset 81047e90: type R_ARM_ABS32, +294079
+    offset 81047e94: type R_ARM_ABS32, +294079
+    offset 81047e98: type R_ARM_ABS32, +294079
+    offset 81047e9c: type R_ARM_ABS32, +295391
+    offset 81047ea0: type R_ARM_ABS32, +295179
+    offset 81047ea4: type R_ARM_ABS32, +297329
+    offset 81047ea8: type R_ARM_ABS32, +295567
+    offset 81047eac: type R_ARM_ABS32, +295567
+    offset 81047eb0: type R_ARM_ABS32, +294079
+    offset 81047eb4: type R_ARM_ABS32, +294079
+    offset 81047eb8: type R_ARM_ABS32, +295179
+    offset 81047ebc: type R_ARM_ABS32, +294079
+    offset 81047ec0: type R_ARM_ABS32, +297229
+    offset 81047ec4: type R_ARM_ABS32, +294079
+    offset 81047ec8: type R_ARM_ABS32, +294079
+    offset 81047ecc: type R_ARM_ABS32, +296083
+    offset 81047ed0: type R_ARM_ABS32, +294953
+    offset 81047ed4: type R_ARM_ABS32, +294079
+    offset 81047ed8: type R_ARM_ABS32, +296299
+    offset 81047edc: type R_ARM_ABS32, +294079
+    offset 81047ee0: type R_ARM_ABS32, +296231
+    offset 81047ee4: type R_ARM_ABS32, +294079
+    offset 81047ee8: type R_ARM_ABS32, +294953
+    offset 81047eec: type R_ARM_ABS32, +294079
+    offset 81047ef0: type R_ARM_ABS32, +294079
+    offset 81047ef4: type R_ARM_ABS32, +296581
+    offset 81047ef8: type R_ARM_ABS32, +296557
+    offset 81047efc: type R_ARM_ABS32, +296429
+    offset 810481d8: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE15_M_extract_nameES4_S4_RiPPKwjRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048288: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE15_M_extract_nameES4_S4_RiPPKwjRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048322: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048380: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 810483e6: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 810484a8: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048502: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 810485fc: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE15_M_extract_nameES4_S4_RiPPKwjRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 8104865c: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 810486c0: type R_ARM_ABS32, .LC7+9
+    offset 810486f4: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048752: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 810487be: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 8104884c: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 810488b0: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048904: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048980: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 810489c4: type R_ARM_ABS32, .LC9+9
+    offset 810489c8: type R_ARM_ABS32, .LC8+6
+    offset 810489fe: type R_ARM_THM_MOVW_ABS_NC, _ZNSt17__timepunct_cacheIwE12_S_timezonesE+0
+    offset 81048a02: type R_ARM_THM_MOVT_ABS, _ZNSt17__timepunct_cacheIwE12_S_timezonesE+0
+    offset 81048a24: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE15_M_extract_nameES4_S4_RiPPKwjRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048aae: type R_ARM_THM_CALL, _ZNKSt19istreambuf_iteratorIwSt11char_traitsIwEE6_M_getEv-4
+    offset 81048afa: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048b2a: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE14_M_extract_numES4_S4_RiiijRSt8ios_baseRSt12_Ios_Iostate-4
+    offset 81048e6c: type R_ARM_THM_CALL, _ZNKSt19istreambuf_iteratorIwSt11char_traitsIwEE6_M_getEv-4
+    offset 81048faa: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81048fba: type R_ARM_THM_MOVW_ABS_NC, _ZNSt11__timepunctIwE2idE+0
+    offset 81048fc0: type R_ARM_THM_MOVT_ABS, _ZNSt11__timepunctIwE2idE+0
+    offset 81048fc8: type R_ARM_THM_CALL, _ZNKSt6locale2id5_M_idEv-4
+    offset 81048fde: type R_ARM_THM_MOVW_ABS_NC, _ZTISt11__timepunctIwE+0
+    offset 81048fe2: type R_ARM_THM_MOVW_ABS_NC, _ZTINSt6locale5facetE+0
+    offset 81048fe6: type R_ARM_THM_MOVT_ABS, _ZTISt11__timepunctIwE+0
+    offset 81048fea: type R_ARM_THM_MOVT_ABS, _ZTINSt6locale5facetE+0
+    offset 81048ff0: type R_ARM_THM_CALL, __dynamic_cast-4
+    offset 81049026: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE21_M_extract_via_formatES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tmPKwRSt16__time_get_state-4
+    offset 81049038: type R_ARM_THM_CALL, _ZNSt16__time_get_state17_M_finalize_stateEP2tm-4
+    offset 810490d4: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 810490e2: type R_ARM_THM_MOVW_ABS_NC, _ZNSt11__timepunctIwE2idE+0
+    offset 810490e8: type R_ARM_THM_MOVT_ABS, _ZNSt11__timepunctIwE2idE+0
+    offset 810490f0: type R_ARM_THM_CALL, _ZNKSt6locale2id5_M_idEv-4
+    offset 81049106: type R_ARM_THM_MOVW_ABS_NC, _ZTISt11__timepunctIwE+0
+    offset 8104910a: type R_ARM_THM_MOVW_ABS_NC, _ZTINSt6locale5facetE+0
+    offset 8104910e: type R_ARM_THM_MOVT_ABS, _ZTISt11__timepunctIwE+0
+    offset 81049112: type R_ARM_THM_MOVT_ABS, _ZTINSt6locale5facetE+0
+    offset 81049118: type R_ARM_THM_CALL, __dynamic_cast-4
+    offset 8104914e: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE21_M_extract_via_formatES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tmPKwRSt16__time_get_state-4
+    offset 81049160: type R_ARM_THM_CALL, _ZNSt16__time_get_state17_M_finalize_stateEP2tm-4
+    offset 810491fc: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81049206: type R_ARM_THM_MOVW_ABS_NC, _ZNSt5ctypeIwE2idE+0
+    offset 8104920c: type R_ARM_THM_MOVT_ABS, _ZNSt5ctypeIwE2idE+0
+    offset 81049220: type R_ARM_THM_CALL, _ZNKSt6locale2id5_M_idEv-4
+    offset 81049284: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE21_M_extract_via_formatES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tmPKwRSt16__time_get_state-4
+    offset 81049296: type R_ARM_THM_CALL, _ZNSt16__time_get_state17_M_finalize_stateEP2tm-4
+    offset 81049336: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81049374: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE21_M_extract_via_formatES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tmPKwRSt16__time_get_state-4
+    offset 81049398: type R_ARM_THM_MOVW_ABS_NC, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE6do_getES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tmcc+0
+    offset 8104939c: type R_ARM_THM_MOVT_ABS, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE6do_getES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tmcc+0
+    offset 810493aa: type R_ARM_THM_MOVW_ABS_NC, _ZNSt5ctypeIwE2idE+0
+    offset 810493ae: type R_ARM_THM_MOVT_ABS, _ZNSt5ctypeIwE2idE+0
+    offset 810493ba: type R_ARM_THM_CALL, _ZNKSt6locale2id5_M_idEv-4
+    offset 8104941e: type R_ARM_THM_CALL, _ZNKSt7__cxx118time_getIwSt19istreambuf_iteratorIwSt11char_traitsIwEEE21_M_extract_via_formatES4_S4_RSt8ios_baseRSt12_Ios_IostateP2tmPKwRSt16__time_get_state-4
+    offset 81049432: type R_ARM_THM_CALL, _ZNSt16__time_get_state17_M_finalize_stateEP2tm-4
+    offset 810494fe: type R_ARM_THM_CALL, _ZSt16__throw_bad_castv-4
+    offset 81049512: type R_ARM_THM_MOVW_ABS_NC, _ZNSt5ctypeIwE2idE+0
+    offset 8104951a: type R_ARM_THM_MOVT_ABS, _ZNSt5ctypeIwE2idE+0
