@@ -210,7 +210,7 @@ const char *default_locate_file(
             if (!searchPaths[i]) {
                 continue;
             }
-            static char resolved_buf[1024];
+            thread_local char resolved_buf[1024];
             size_t dir_len = std::strlen(searchPaths[i]);
             bool need_slash = (dir_len > 0 && searchPaths[i][dir_len - 1] != '/' && searchPaths[i][dir_len - 1] != '\\');
             size_t total_len = dir_len + (need_slash ? 1u : 0u) + fname_len;

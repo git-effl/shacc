@@ -22,8 +22,8 @@
 
 extern "C" {
 
-// Cap newlib PRX heap so libshacccg.suprx does not reserve all free Vita user RAM.
-int _newlib_heap_size_user = 8 * 1024 * 1024;
+// Cap newlib PRX heap so libshacccg.suprx does not reserve too much free Vita user RAM.
+int _newlib_heap_size_user = 2 * 1024 * 1024;
 
 extern void _init_vita_newlib(void);
 extern void _free_vita_newlib(void);

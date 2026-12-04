@@ -635,18 +635,26 @@ void Preprocessor::handle_directive(const std::string &file_name, const std::str
 
         SceShaccCgSourceFile inc_from_file{file_name.c_str(), nullptr, 0};
         SceShaccCgSourceLocation loc{&inc_from_file, line_num, 1};
-        const char *resolved = target.c_str();
+        const char *located = nullptr;
+        std::string resolved = target;
         const char *err_str = nullptr;
         if (callbacks_ && callbacks_->locateFile && options_) {
-            const char *located = callbacks_->locateFile(
+            located = callbacks_->locateFile(
                 target.c_str(), &loc, options_->searchPathCount, options_->searchPaths, options_, &err_str);
             if (located) {
                 resolved = located;
             }
         }
+        auto release_located = [&]() {
+            if (located && located != target.c_str() && callbacks_ && callbacks_->releaseFileName) {
+                callbacks_->releaseFileName(located, options_);
+                located = nullptr;
+            }
+        };
 
         if (callbacks_ && callbacks_->openFile) {
-            SceShaccCgSourceFile *inc_file = callbacks_->openFile(resolved, &loc, options_, &err_str);
+            SceShaccCgSourceFile *inc_file = callbacks_->openFile(resolved.c_str(), &loc, options_, &err_str);
+            release_located();
             if (!inc_file || !inc_file->text) {
                 add_error(file_name, line_num, err_str ? err_str : ("failed to open include file: " + target));
                 return;
@@ -661,6 +669,7 @@ void Preprocessor::handle_directive(const std::string &file_name, const std::str
             }
             output_ += "#line " + std::to_string(line_num + 1) + " \"" + file_name + "\"\n";
         } else {
+            release_located();
             // Fallback filesystem search via searchPaths
             std::string content;
             bool loaded = false;

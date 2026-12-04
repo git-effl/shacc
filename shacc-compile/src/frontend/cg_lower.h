@@ -20,6 +20,7 @@
 #include "cg_ast.h"
 #include "cg_ir.h"
 
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -63,6 +64,7 @@ public:
         std::vector<uint32_t> matrix_rows;
         int32_t sampler_index = -1;
         bool is_cube_sampler = false;
+        std::shared_ptr<std::unordered_map<std::string, Value>> struct_fields;
     };
 
     IrModule lower(const AstModule &ast, const std::string &entry_name, SceShaccCgTargetProfile profile);
@@ -129,6 +131,7 @@ private:
 
     void lower_stmt(const Stmt &stmt);
     Value lower_expr(const Expr &expr);
+    VarSlot *resolve_lvalue_slot(const Expr &expr);
     Value lower_lvalue_read(const Expr &expr, std::string *out_name = nullptr);
     void assign_to_lvalue(const Expr &lval, const std::string &op, const Value &rhs, const SourceLoc &loc);
     Value lower_mul(const Value &lhs, const Value &rhs, const SourceLoc &loc);

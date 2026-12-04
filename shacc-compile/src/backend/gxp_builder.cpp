@@ -176,11 +176,14 @@ std::vector<uint8_t> GxpBuilder::build(
         }
     }
 
-    // Buffer flags: mark default uniform buffer (bit 28..29 or active buffers)
-    if (ir.total_default_uniform_f32 > 0) {
-        hdr.buffer_flags |= (0x1u << 28); // container 14 (default) in registers
-        hdr.default_uniform_buffer_count = ir.total_default_uniform_f32;
+    // Buffer flags: 2 bits per buffer (0..13 = BUFFER0..13, 14 = DEFAULT); 0x1 = loaded into SA registers
+    for (uint32_t b = 0; b < 15u; ++b) {
+        if (ir.total_buffer_f32[b] > 0) {
+            hdr.buffer_flags |= (0x1u << (b * 2u));
+        }
     }
+    hdr.default_uniform_buffer_count = ir.total_buffer_f32[SCE_GXM_DEFAULT_UNIFORM_BUFFER];
+    hdr.data_buffer_count = 2u;
     if (!ir.samplers.empty()) {
         hdr.texture_buffer_count = static_cast<uint32_t>(ir.samplers.size()) * 4u;
     }
@@ -221,6 +224,13 @@ std::vector<uint8_t> GxpBuilder::build(
     if (ir.profile == SCE_SHACCCG_PROFILE_VP) {
         uint64_t pa_mask = 0;
         for (const auto &in : ir.inputs) {
+            if (in.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_INDEX) {
+                hdr.program_flags |= SCE_GXM_PROGRAM_FLAG_INDEX_USED;
+                vv.semantic_index_offset = static_cast<uint16_t>(in.pa_offset);
+            } else if (in.semantic == SCE_SHACCCG_PARAMETER_SEMANTIC_INSTANCE) {
+                hdr.program_flags |= (SCE_GXM_PROGRAM_FLAG_INSTANCE_USED | SCE_GXM_PROGRAM_FLAG_PER_INSTANCE_MODE);
+                vv.semantic_instance_offset = static_cast<uint16_t>(in.pa_offset);
+            }
             for (uint8_t c = 0; c < in.comp_count; ++c) {
                 uint32_t bit = in.pa_offset + c;
                 if (bit < 64) {
@@ -297,12 +307,14 @@ std::vector<uint8_t> GxpBuilder::build(
     // 5. Containers
     w.align(4);
     std::vector<SceGxmProgramParameterContainer> containers;
-    if (ir.total_default_uniform_f32 > 0) {
-        SceGxmProgramParameterContainer c{};
-        c.container_index = SCE_GXM_DEFAULT_UNIFORM_BUFFER;
-        c.base_sa_offset = static_cast<uint16_t>(shader.default_uniform_sa_base);
-        c.size_in_f32 = static_cast<uint16_t>(ir.total_default_uniform_f32);
-        containers.push_back(c);
+    for (uint16_t b = 0; b < 15u; ++b) {
+        if (ir.total_buffer_f32[b] > 0) {
+            SceGxmProgramParameterContainer c{};
+            c.container_index = b;
+            c.base_sa_offset = static_cast<uint16_t>(shader.buffer_sa_base[b]);
+            c.size_in_f32 = static_cast<uint16_t>(ir.total_buffer_f32[b]);
+            containers.push_back(c);
+        }
     }
     if (!ir.samplers.empty()) {
         SceGxmProgramParameterContainer c{};
@@ -316,6 +328,13 @@ std::vector<uint8_t> GxpBuilder::build(
         c.container_index = SCE_GXM_LITERAL_BUFFER;
         c.base_sa_offset = static_cast<uint16_t>(shader.literal_sa_base);
         c.size_in_f32 = static_cast<uint16_t>(shader.literals.size());
+        containers.push_back(c);
+    }
+    {
+        SceGxmProgramParameterContainer c{};
+        c.container_index = SCE_GXM_DATA_BUFFER;
+        c.base_sa_offset = static_cast<uint16_t>(shader.data_sa_base);
+        c.size_in_f32 = 2u;
         containers.push_back(c);
     }
 

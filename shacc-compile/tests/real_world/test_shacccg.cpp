@@ -108,7 +108,15 @@ const SceShaccCgCompileOutput *compile_mem(
 }
 
 void assert_valid_gxp_and_usse(const SceShaccCgCompileOutput *out, SceShaccCgTargetProfile profile, const char *label) {
-    assert(out != nullptr && out->programData != nullptr);
+    assert(out != nullptr);
+    if (!out->programData) {
+        std::cerr << label << " compile failed with " << out->diagnosticCount << " diagnostics:\n";
+        for (int32_t i = 0; i < out->diagnosticCount; ++i) {
+            std::cerr << "  line " << (out->diagnostics[i].location ? out->diagnostics[i].location->lineNumber : 0)
+                      << ": " << (out->diagnostics[i].message ? out->diagnostics[i].message : "") << "\n";
+        }
+    }
+    assert(out->programData != nullptr);
     const auto *data = reinterpret_cast<const uint8_t *>(out->programData);
     const auto *gxp = reinterpret_cast<const SceGxmProgram *>(data);
     assert(std::memcmp(&gxp->magic, "GXP\0", 4) == 0);
@@ -138,6 +146,13 @@ void assert_valid_gxp_and_usse(const SceShaccCgCompileOutput *out, SceShaccCgTar
             assert(line.find("emit.mte") == std::string::npos);
         }
     }
+
+    // Verify DATA buffer (container 19) is always present and within secondary_reg_count
+    assert(gxp->data_buffer_count == 2u);
+    const SceGxmProgramParameterContainer *data_c = gxp::get_container_by_index(*gxp, SCE_GXM_DATA_BUFFER);
+    assert(data_c != nullptr);
+    assert(data_c->size_in_f32 == 2u);
+    assert(static_cast<uint32_t>(data_c->base_sa_offset) + data_c->size_in_f32 <= gxp->secondary_reg_count);
 }
 
 void verify_vertex_shader() {
@@ -493,6 +508,226 @@ void verify_real_world_shader_suite() {
     std::cout << "[PASS] verify_real_world_shader_suite (" << total_cases << "/" << total_cases << " shaders)\n";
 }
 
+size_t g_locate_allocs = 0;
+size_t g_locate_frees = 0;
+
+const char *test_locate_file(
+    const char *fileName,
+    const SceShaccCgSourceLocation *includedFrom,
+    uint32_t searchPathCount,
+    const char *const *searchPaths,
+    const SceShaccCgCompileOptions *compileOptions,
+    const char **errorString) {
+    (void)includedFrom;
+    (void)compileOptions;
+    (void)errorString;
+    if (!fileName) return nullptr;
+    if (g_vfs.find(fileName) != g_vfs.end()) {
+        return fileName;
+    }
+    for (uint32_t i = 0; i < searchPathCount; ++i) {
+        if (!searchPaths || !searchPaths[i]) continue;
+        std::string cand = std::string(searchPaths[i]) + "/" + fileName;
+        if (g_vfs.find(cand) != g_vfs.end()) {
+            char *heap_path = static_cast<char *>(std::malloc(cand.size() + 1));
+            std::memcpy(heap_path, cand.c_str(), cand.size() + 1);
+            ++g_locate_allocs;
+            return heap_path;
+        }
+    }
+    return fileName;
+}
+
+void test_release_file_name(const char *fileName, const SceShaccCgCompileOptions *compileOptions) {
+    (void)compileOptions;
+    if (!fileName) return;
+    ++g_locate_frees;
+    std::free(const_cast<char *>(fileName));
+}
+
+void verify_cbuffers_matrix_mul_and_instancing() {
+    const char *vs = R"(
+cbuffer PerFrame : register(b0) {
+    float4x4 uViewProj;
+    float4   uTint;
+};
+cbuffer PerObject : register(b2) {
+    float4x4 uModel;
+    float    uScale;
+};
+uniform float4 uDefaultBias;
+
+struct VSIn {
+    float3 pos : POSITION;
+    uint   vid : INDEX;
+    uint   iid : INSTANCE;
+};
+struct Inner {
+    float4 clip;
+    float4 tint;
+};
+struct VSOut {
+    float4 pos : POSITION;
+    float4 col : COLOR0;
+};
+
+Inner compute_xform(float3 p, float4x4 m, float s) {
+    Inner res;
+    float4x4 scaled = m * s;
+    float4x4 combined = uViewProj * scaled;
+    res.clip = combined * float4(p, 1.0f) + uDefaultBias;
+    res.tint = uTint;
+    return res;
+}
+
+VSOut main(VSIn inp) {
+    VSOut o;
+    Inner x = compute_xform(inp.pos, uModel, uScale);
+    o.pos = x.clip;
+    o.col = x.tint;
+    o.col.xy = o.col.xy + float2((float)inp.vid, (float)inp.iid) * 0.01f;
+    return o;
+}
+)";
+    const SceShaccCgCompileOutput *out = compile_mem("cbuf_inst_vs.cg", vs, SCE_SHACCCG_PROFILE_VP);
+    assert_valid_gxp_and_usse(out, SCE_SHACCCG_PROFILE_VP, "verify_cbuffers_matrix_mul_and_instancing");
+
+    const auto *gxp = reinterpret_cast<const SceGxmProgram *>(out->programData);
+    assert((gxp->buffer_flags & (0x1u << 0)) != 0);   // BUFFER0
+    assert((gxp->buffer_flags & (0x1u << 4)) != 0);   // BUFFER2
+    assert((gxp->buffer_flags & (0x1u << 28)) != 0);  // DEFAULT (14)
+    assert(gxp->default_uniform_buffer_count == 4u);
+
+    const auto *c0 = gxp::get_container_by_index(*gxp, 0);
+    const auto *c2 = gxp::get_container_by_index(*gxp, 2);
+    const auto *c14 = gxp::get_container_by_index(*gxp, SCE_GXM_DEFAULT_UNIFORM_BUFFER);
+    assert(c0 && c0->size_in_f32 == 20u);
+    assert(c2 && c2->size_in_f32 == 17u);
+    assert(c14 && c14->size_in_f32 == 4u);
+    // Disjoint SA ranges
+    assert(c0->base_sa_offset + c0->size_in_f32 <= c2->base_sa_offset);
+    assert(c2->base_sa_offset + c2->size_in_f32 <= c14->base_sa_offset);
+
+    // INDEX + INSTANCE flags & offsets
+    assert((gxp->program_flags & SCE_GXM_PROGRAM_FLAG_INDEX_USED) != 0);
+    assert((gxp->program_flags & SCE_GXM_PROGRAM_FLAG_INSTANCE_USED) != 0);
+    assert((gxp->program_flags & SCE_GXM_PROGRAM_FLAG_PER_INSTANCE_MODE) != 0);
+    const auto *vv = gxp->vertex_varyings();
+    assert(vv->semantic_index_offset != 0);
+    assert(vv->semantic_instance_offset > vv->semantic_index_offset);
+
+    SceShaccCgParameter pf = sceShaccCgGetParameterByName(out, "PerFrame");
+    assert(pf != nullptr);
+    assert(sceShaccCgGetParameterClass(pf) == SCE_SHACCCG_PARAMETER_CLASS_UNIFORMBLOCK);
+    assert(sceShaccCgGetParameterBufferIndex(pf) == 0u);
+    assert(sceShaccCgGetFirstUniformBlockParameter(pf) != nullptr);
+
+    sceShaccCgDestroyCompileOutput(out);
+    std::cout << "[PASS] verify_cbuffers_matrix_mul_and_instancing\n";
+}
+
+void verify_dynamic_indexing_vcomp_and_qualifiers() {
+    const char *fs = R"(
+precision mediump float;
+sampler2D uTex : TEXUNIT0;
+uniform highp float4 uDyn;
+
+inline float4 helper_calc(lowp float4 a, float smooth) {
+    float4 v = a;
+    int idx = (int)clamp(uDyn.x, 0.0f, 3.0f);
+    v[idx] = v[idx] + smooth;
+
+    float4x4 m = float4x4(
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 2.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 3.0f, 0.0f,
+        0.0f, 0.0f, 0.0f, 4.0f
+    );
+    int r = (int)clamp(uDyn.y, 0.0f, 3.0f);
+    int c = (int)clamp(uDyn.z, 0.0f, 3.0f);
+    m[r][c] = m[r][c] + 0.5f;
+
+    float4 arr[2] = { float4(1,1,1,1), float4(2,2,2,2) };
+    int ai = (int)clamp(uDyn.w, 0.0f, 1.0f);
+    arr[ai].xy = float2(0.25f, 0.75f);
+
+    float4 s = sqrt(max(v, float4(0.01f, 0.01f, 0.01f, 0.01f)));
+    float4 q = s / float4(2.0f, 3.0f, 4.0f, 5.0f);
+    return q + m[r] * 0.1f + arr[ai] * 0.1f;
+}
+
+flat float4 main(noperspective float2 uv : TEXCOORD0, centroid float4 col : COLOR0) : COLOR {
+    float4 t = tex2Dgrad(uTex, uv, float2(0.01f, 0.0f), float2(0.0f, 0.01f));
+    return helper_calc(t * col, 0.25f);
+}
+)";
+    const SceShaccCgCompileOutput *out = compile_mem("dyn_vcomp_qual_fs.cg", fs, SCE_SHACCCG_PROFILE_FP);
+    assert_valid_gxp_and_usse(out, SCE_SHACCCG_PROFILE_FP, "verify_dynamic_indexing_vcomp_and_qualifiers");
+
+    const auto *gxp = reinterpret_cast<const SceGxmProgram *>(out->programData);
+    auto val = shader::usse::validate_and_disasm_gxp(out->programData, out->programSize);
+    assert(val.valid);
+    size_t vcomp_count = 0;
+    for (const auto &line : val.disassembly) {
+        if (line.find("vrcp") != std::string::npos || line.find("vrsq") != std::string::npos) {
+            ++vcomp_count;
+            assert(line.find(".xyzw") == std::string::npos);
+            assert(line.find(".x,") != std::string::npos);
+        }
+    }
+    assert(vcomp_count > 0);
+    assert(gxp->dependent_sampler_count == 1u);
+
+    sceShaccCgDestroyCompileOutput(out);
+    std::cout << "[PASS] verify_dynamic_indexing_vcomp_and_qualifiers (vcomp_x=" << vcomp_count << ")\n";
+}
+
+void verify_include_files_macros_and_locate_release() {
+    g_vfs["inc/prelude.cgh"] = "uniform float4 uPreScale;\n";
+    g_vfs["inc/helpers.cgh"] = "float4 scale_col(float4 c) { return c * uPreScale * GAIN_VAL; }\n";
+    g_vfs["main_inc.cg"] = R"(
+#include "helpers.cgh"
+float4 main(float4 col : COLOR0) : COLOR {
+    return scale_col(col);
+}
+)";
+
+    const char *search_paths[] = {"inc"};
+    const char *include_files[] = {"prelude.cgh"};
+    const char *macros[] = {"GAIN_VAL=0.5f"};
+
+    SceShaccCgCompileOptions opts{};
+    sceShaccCgInitializeCompileOptions(&opts);
+    opts.mainSourceFile = "main_inc.cg";
+    opts.targetProfile = SCE_SHACCCG_PROFILE_FP;
+    opts.entryFunctionName = "main";
+    opts.searchPaths = search_paths;
+    opts.searchPathCount = 1;
+    opts.includeFiles = include_files;
+    opts.includeFileCount = 1;
+    opts.macroDefinitions = macros;
+    opts.macroDefinitionCount = 1;
+
+    SceShaccCgCallbackList cb{};
+    sceShaccCgInitializeCallbackList(&cb, SCE_SHACCCG_TRIVIAL);
+    cb.openFile = vfs_open_file;
+    cb.releaseFile = vfs_release_file;
+    cb.locateFile = test_locate_file;
+    cb.releaseFileName = test_release_file_name;
+
+    g_locate_allocs = 0;
+    g_locate_frees = 0;
+    const SceShaccCgCompileOutput *out = sceShaccCgCompileProgram(&opts, &cb, 0);
+    assert_valid_gxp_and_usse(out, SCE_SHACCCG_PROFILE_FP, "verify_include_files_macros_and_locate_release");
+    assert(g_locate_allocs == 2u);
+    assert(g_locate_frees == g_locate_allocs);
+
+    SceShaccCgParameter ps = sceShaccCgGetParameterByName(out, "uPreScale");
+    assert(ps != nullptr);
+    sceShaccCgDestroyCompileOutput(out);
+    std::cout << "[PASS] verify_include_files_macros_and_locate_release\n";
+}
+
 } // namespace
 
 int main() {
@@ -504,6 +739,9 @@ int main() {
     verify_vitashark_abi_compat();
     verify_mesa_math_and_control_flow();
     verify_real_world_shader_suite();
+    verify_cbuffers_matrix_mul_and_instancing();
+    verify_dynamic_indexing_vcomp_and_qualifiers();
+    verify_include_files_macros_and_locate_release();
     assert(g_alloc_count > 0);
     assert(g_alloc_count == g_free_count);
     std::cout << "All SceShaccCg tests passed (allocs=" << g_alloc_count << ", frees=" << g_free_count << ").\n";

@@ -53,6 +53,7 @@ private:
     void sync_statement();
 
     bool is_type_token(const Token &tok) const;
+    static bool is_ignored_qualifier_ident(const std::string &s);
     bool try_parse_type(TypeSpec &out);
     bool eval_const_int_expr(const Expr &expr, int64_t &out) const;
     void parse_qualifiers(bool &is_uniform, bool &is_const, bool &is_static);

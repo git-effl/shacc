@@ -383,6 +383,14 @@ bool Parser::eval_const_int_expr(const Expr &expr, int64_t &out) const {
     }
 }
 
+bool Parser::is_ignored_qualifier_ident(const std::string &s) {
+    return s == "inline" || s == "__inline" || s == "forceinline" ||
+           s == "lowp" || s == "mediump" || s == "highp" ||
+           s == "flat" || s == "noperspective" || s == "centroid" || s == "smooth" ||
+           s == "precise" || s == "shared" || s == "volatile" || s == "packed" ||
+           s == "row_major" || s == "column_major";
+}
+
 void Parser::parse_qualifiers(bool &is_uniform, bool &is_const, bool &is_static) {
     while (true) {
         if (match(TokenKind::KwUniform)) {
@@ -393,6 +401,8 @@ void Parser::parse_qualifiers(bool &is_uniform, bool &is_const, bool &is_static)
             is_static = true;
         } else if (match(TokenKind::KwVarying)) {
             // Accepted for GLSL/Cg compatibility
+        } else if (check(TokenKind::Ident) && is_ignored_qualifier_ident(peek().text)) {
+            ++pos_;
         } else {
             break;
         }
@@ -484,6 +494,13 @@ AstModule Parser::parse(const std::vector<Token> &tokens) {
 
 void Parser::parse_top_level(AstModule &mod) {
     if (match(TokenKind::Semicolon)) {
+        return;
+    }
+    if (check(TokenKind::Ident) && peek().text == "precision") {
+        while (!check(TokenKind::Semicolon) && !check(TokenKind::Eof)) {
+            ++pos_;
+        }
+        match(TokenKind::Semicolon);
         return;
     }
     if (check(TokenKind::KwStruct)) {
@@ -658,7 +675,7 @@ void Parser::parse_global_or_func(AstModule &mod) {
                 ParamDecl p;
                 p.loc = peek().loc;
                 bool pu = false, pc = false, ps = false;
-                auto consume_param_quals = [&]() {
+                auto consume_param_quals = [&](bool post_type) {
                     while (true) {
                         if (match(TokenKind::KwIn)) {
                             p.direction = SCE_SHACCCG_PARAMETER_DIRECTION_IN;
@@ -672,17 +689,22 @@ void Parser::parse_global_or_func(AstModule &mod) {
                             pc = true;
                         } else if (match(TokenKind::KwStatic)) {
                             ps = true;
+                        } else if (match(TokenKind::KwVarying)) {
+                            // Accepted for GLSL/Cg compatibility
+                        } else if (check(TokenKind::Ident) && is_ignored_qualifier_ident(peek().text) &&
+                                   (!post_type || peek(1).kind == TokenKind::Ident)) {
+                            ++pos_;
                         } else {
                             break;
                         }
                     }
                 };
-                consume_param_quals();
+                consume_param_quals(false);
                 if (!try_parse_type(p.type)) {
                     error_at(peek(), "expected parameter type");
                     break;
                 }
-                consume_param_quals();
+                consume_param_quals(true);
                 (void)ps;
                 p.is_uniform = pu;
                 p.is_const = pc;
@@ -823,8 +845,9 @@ std::unique_ptr<Stmt> Parser::parse_stmt() {
         return st;
     }
 
-    // Check local variable declaration (optional const/static + type + ident)
-    if (check(TokenKind::KwConst) || check(TokenKind::KwStatic) || is_type_token(peek())) {
+    // Check local variable declaration (optional const/static/qualifiers + type + ident)
+    if (check(TokenKind::KwConst) || check(TokenKind::KwStatic) || is_type_token(peek()) ||
+        (check(TokenKind::Ident) && is_ignored_qualifier_ident(peek().text))) {
         size_t save = pos_;
         bool u = false, c = false, s = false;
         parse_qualifiers(u, c, s);
@@ -943,7 +966,8 @@ std::unique_ptr<Stmt> Parser::parse_for() {
     expect(TokenKind::LParen, "expected '(' after 'for'");
 
     if (!check(TokenKind::Semicolon)) {
-        if (check(TokenKind::KwConst) || is_type_token(peek())) {
+        if (check(TokenKind::KwConst) || is_type_token(peek()) ||
+            (check(TokenKind::Ident) && is_ignored_qualifier_ident(peek().text))) {
             size_t save = pos_;
             bool u = false, c = false, s = false;
             parse_qualifiers(u, c, s);

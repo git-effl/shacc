@@ -37,9 +37,10 @@ struct CompiledShader {
     uint16_t secondary_reg_count = 0; // SA count
     uint32_t temp_reg_count = 4;      // r0..rN
     std::vector<LiteralEntry> literals;
-    uint32_t default_uniform_sa_base = 0;
+    uint32_t buffer_sa_base[15] = {};
     uint32_t texture_sa_base = 0;
     uint32_t literal_sa_base = 0;
+    uint32_t data_sa_base = 0;
 };
 
 class RegisterAllocatorAndCodegen {

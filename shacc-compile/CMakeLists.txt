@@ -67,6 +67,7 @@ if(SHACC_BUILD_SUPRX)
         -fno-exceptions
         -fno-rtti
         -fvisibility=default
+        -Wno-psabi
     )
 
     # PRX ELF executable embedding all object files so every exported NID symbol is retained
@@ -84,6 +85,7 @@ if(SHACC_BUILD_SUPRX)
         -fno-exceptions
         -fno-rtti
         -fvisibility=default
+        -Wno-psabi
     )
 
     target_link_libraries(libshacccg PRIVATE

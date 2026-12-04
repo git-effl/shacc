@@ -169,7 +169,7 @@ struct IrModule {
     uint32_t num_vregs = 0;
     uint32_t num_labels = 0;
     uint32_t total_pa_regs = 0;
-    uint32_t total_default_uniform_f32 = 0;
+    uint32_t total_buffer_f32[15] = {}; // 0..13 = BUFFER0..13, 14 = DEFAULT
     bool uses_discard = false;
     bool uses_depth = false;
     bool uses_frag_color = false;

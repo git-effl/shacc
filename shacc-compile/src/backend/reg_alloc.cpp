@@ -593,15 +593,20 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &or
     out.primary_reg_count = static_cast<uint16_t>(std::max<uint32_t>(4, (ir.total_pa_regs + 1u) & ~1u));
 
     // Secondary attributes layout (zero unused literal slots since constants use inline LIMM):
-    // [0 .. uniform_f32): default uniform buffer
+    // [buffer_sa_base[b] .. +total_buffer_f32[b]): uniform buffers 0..13 and DEFAULT (14)
     // [texture_sa_base .. texture_sa_base + samplers*4): 4-aligned texture state words
+    // [data_sa_base .. data_sa_base + 2): SCE_GXM_DATA_BUFFER (container 19)
     uint32_t sa_cursor = 0;
-    out.default_uniform_sa_base = sa_cursor;
-    sa_cursor += ir.total_default_uniform_f32;
+    for (uint32_t b = 0; b < 15u; ++b) {
+        out.buffer_sa_base[b] = sa_cursor;
+        sa_cursor += ir.total_buffer_f32[b];
+    }
     sa_cursor = (sa_cursor + 3u) & ~3u;
     out.texture_sa_base = sa_cursor;
     sa_cursor += static_cast<uint32_t>(ir.samplers.size()) * 4u;
     out.literal_sa_base = sa_cursor;
+    out.data_sa_base = sa_cursor;
+    sa_cursor += 2u;
 
     // Emit initial PHAS for primary program
     out.primary_instrs.push_back(
@@ -660,10 +665,14 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &or
             break;
         }
         case frontend::IrOp::LoadUniform: {
-            uint32_t res_idx = (ins.imm_index < ir.uniforms.size())
-                                   ? ir.uniforms[ins.imm_index].resource_index + ins.imm_offset
-                                   : 0;
-            uint16_t sa_base = static_cast<uint16_t>(out.default_uniform_sa_base + res_idx);
+            uint32_t cidx = 14u;
+            uint32_t res_idx = 0;
+            if (ins.imm_index < ir.uniforms.size()) {
+                const auto &uv = ir.uniforms[ins.imm_index];
+                cidx = (uv.container_index < 15u) ? uv.container_index : 14u;
+                res_idx = uv.resource_index + ins.imm_offset;
+            }
+            uint16_t sa_base = static_cast<uint16_t>(out.buffer_sa_base[cidx] + res_idx);
             if ((sa_base & 1u) == 0u) {
                 RegRef sa{RegisterBank::SECATTR, sa_base};
                 out.primary_instrs.push_back(encode_vnmad(
@@ -759,7 +768,7 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &or
                 RegRef scrc{RegisterBank::TEMP, static_cast<uint16_t>(scrA.num + c)};
                 RegRef c1{RegisterBank::TEMP, static_cast<uint16_t>(s1.num + c)};
                 out.primary_instrs.push_back(
-                    encode_vcomp(ExtPredicate::NONE, VCompOp2::FRCP, false, 0xF, scrc, c1, 0, false));
+                    encode_vcomp(ExtPredicate::NONE, VCompOp2::FRCP, false, 0x1, scrc, c1, 0, false));
             }
             out.primary_instrs.push_back(encode_vnmad(
                 false, ExtPredicate::NONE, VNMADOp2::FMUL, mask, dst, s0, scrA, VNMAD_SWIZ_XYZW, 0x4));
@@ -883,7 +892,7 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &or
                 RegRef scrc{RegisterBank::TEMP, static_cast<uint16_t>(scrA.num + c)};
                 RegRef c1{RegisterBank::TEMP, static_cast<uint16_t>(s1.num + c)};
                 out.primary_instrs.push_back(
-                    encode_vcomp(ExtPredicate::NONE, VCompOp2::FRCP, false, 0xF, scrc, c1, 0, false));
+                    encode_vcomp(ExtPredicate::NONE, VCompOp2::FRCP, false, 0x1, scrc, c1, 0, false));
             }
             out.primary_instrs.push_back(encode_vnmad(
                 false, ExtPredicate::NONE, VNMADOp2::FMUL, mask, scrA, s0, scrA, VNMAD_SWIZ_XYZW, 0x4));
@@ -928,7 +937,7 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &or
                 RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
                 RegRef scrc{RegisterBank::TEMP, static_cast<uint16_t>(scrA.num + c)};
                 out.primary_instrs.push_back(
-                    encode_vcomp(ExtPredicate::NONE, VCompOp2::FRSQ, false, 0xF, scrc, c0, 0, false));
+                    encode_vcomp(ExtPredicate::NONE, VCompOp2::FRSQ, false, 0x1, scrc, c0, 0, false));
                 out.primary_instrs.push_back(encode_vtst(
                     ExtPredicate::NONE, 0, VTstSign::POS, VTstZero::NONE, scrB, c0, c0, VTstAluOp::ADD));
                 out.primary_instrs.push_back(encode_limm_f32(ExtPredicate::NEG_P0, false, cd, 0.0f));
@@ -951,7 +960,7 @@ CompiledShader RegisterAllocatorAndCodegen::compile(const frontend::IrModule &or
                 RegRef cd{RegisterBank::TEMP, static_cast<uint16_t>(dst.num + c)};
                 RegRef c0{RegisterBank::TEMP, static_cast<uint16_t>(s0.num + c)};
                 out.primary_instrs.push_back(
-                    encode_vcomp(ExtPredicate::NONE, op2, false, 0xF, cd, c0, 0, false));
+                    encode_vcomp(ExtPredicate::NONE, op2, false, 0x1, cd, c0, 0, false));
             }
             break;
         }
